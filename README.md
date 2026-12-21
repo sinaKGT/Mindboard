@@ -67,7 +67,7 @@ Point it at [AGENTS.md](AGENTS.md).
 After that you get a menu:
 
 ```
-  ● Mindboard 0.1.0
+  ● Mindboard 2.0.0
     3 boards · C:\Users\you\AppData\Roaming\Mindboard
 
     1  Open Mindboard         the first page: your boards or your experts
