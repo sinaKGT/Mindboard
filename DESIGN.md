@@ -4369,3 +4369,458 @@ would pass if both are in the answer; answers in a file conversation get the
 button too but were not checked with the real model.
 
 361 tests.
+
+## 86. Explain more: the model's own knowledge and the conversation, nothing from the board (2026-11-21)
+
+With Explain more on, the cards from earlier in the conversation were still
+sent (§34, §80). Asked "compare graph knowledge with ontology for me", the
+answer opened with a sentence restating cards ("They focus specifically on
+reasoning, the Systematicity Principle..."), cited twice, and put the
+comparison asked for under *Beyond your board*. The owner wants Explain more
+to show nothing from the board: the model's own knowledge and the
+conversation, shown the ordinary way.
+
+- **Nothing from the board is sent.** `ask.build` returns an empty context
+  for Explain more - no search, no cards, not even cards chosen by hand or
+  kept from earlier answers - and the request is not planned (as in §80).
+- **Its own system prompt**, `EXPLAIN_SYSTEM`, beside Board off's
+  (`OWN_SYSTEM`, §63): answer from your own knowledge, building on the
+  conversation; do not mention cards, notes or a board and cite nothing;
+  explain step by step, give what is asked for (examples, an analogy, more
+  detail), say when unsure, make up no names or figures. It takes the place
+  of the long instruction said with the question (§80): with no cards there
+  is no Beyond line to keep things apart.
+- **The conversation goes in without card citations**: earlier answers'
+  `[[card]]` marks are taken out (indentation kept), so they cannot pull the
+  board back in. Citations the model writes anyway are taken out of the
+  answer too, quietly - they are not counted as invented sources.
+- **A pasted picture** goes in with a plain head ("Answer about it"), not
+  the board's "bring in the cards", in Board off as well.
+- **On the page** an Explain more answer is drawn like a Board off answer:
+  an ordinary answer with a small heading, "Explain more - the model's own
+  knowledge, not your board"; no chips, no Beyond part. The top of the chat
+  says "Explain more: answers come from the model's own knowledge and this
+  conversation - nothing from the board is sent."
+- **Removed**: the Explain more instruction of §80 and `without_lack` (§81),
+  which dropped sentences on what the cards lack from the part before the
+  Beyond line. That part no longer exists.
+
+With the real model on *SWIFT Lab Visitors*, after "Who visited from the
+EMCCA?": "compare graph knowledge with ontology for me" with Explain more
+on gave a 2,800-character comparison in 11 s, no citation chips and no
+Beyond part. "Why might the EMCCA people you named care about a digital
+twin? Give me two examples." answered from the conversation - Michael
+Gallagher and his role, from the answer before - with two examples (flood
+defences, and one more), no citations, in 8 s. Both ran beside the owner's
+own Mindboard, which held the graphics card, so the page warned of slower
+answers.
+
+Not done: an Explain more answer cannot be checked against the board, since
+it is not from it; Add to board still drafts a card from it and links it to
+a card the conversation found (§53), as before.
+
+355 tests.
+
+## 87. Summarise beside Add to board, reading while it writes, no hover text in the chat (2026-11-21)
+
+The owner asked for three things in the chat: a *Summarise* button beside
+*Add to board*; to be able to scroll up and read while an answer is still
+being written, not wait for it to finish; and no hover text over the chat's
+buttons and chips.
+
+- **Summarise** sits under a finished answer between *Add to board* and
+  *Make a table*, shown when the answer is 400 characters or more (the NEXT
+  line not counted). It works like Make a table (§85): its own step
+  (`ask.answer_summary`, `POST /api/boards/{bid}/summary`) takes the
+  question slot, reads only the answer it is sent and writes nothing; 60 s
+  for a reply, then it is hung up. The two parts - what the board says and
+  what is beyond it - are summarised apart, one call each, so the summary
+  keeps them told apart; a part under 400 characters is kept as it is. The
+  model is asked for 2 to 5 short sentences, or up to 5 points for a list,
+  in the answer's own words, citations kept.
+- **The code checks every sentence against the answer**, with the table's
+  test (§85): every number written in the answer, and 60% of its words. A
+  sentence that fails is left out, and the note under the summary says how
+  many. Only the answer's own citations are kept; a citation alone after a
+  full stop stays with its sentence. Headings, bold and a lone "Summary:"
+  are taken off. Nothing kept is "Couldn't summarise this time - try
+  again."; an answer whose parts are all short is "already short".
+- **In place**, like the table: *Show as written* brings the answer back,
+  *Show the summary* the summary. Only one of the two stands in the
+  answer's place at a time - showing the summary hides the table and the
+  other way round. Add to board, with the summary shown, drafts the card
+  from the summary. Double check (§82) clears it, as it clears a table.
+- **Reading while it writes.** §68 let go of the answer on a wheel move
+  upward, but the scroll handler took it back whenever the view was within
+  80 px of the bottom, so a small scroll up was undone by the next words,
+  and the scrollbar and touchpad never let go at all. Now any move upward
+  in the scroll position lets go (a shrinking answer, which moves the view
+  up by itself, does not count), and only coming back within 24 px of the
+  bottom follows again. The wheel no longer re-follows from 160 px away.
+- **No hover text in the chat.** The `title` tooltips are gone from the
+  chat's header buttons, context chips, bar chips, send and stop, the
+  buttons under an answer, the suggested questions, the file tabs, page
+  links and thumbnails, and the files and pictures under an answer. Buttons
+  with only an icon keep their name as `aria-label`, which shows nothing on
+  hover. Left as they were: a checked number's mark (§82) and a formula's
+  TeX in an answer, which say something the page does not.
+
+Not checked yet: the owner is checking it in the app; Summarise has not
+been tried with the real model, and the scrolling was not tried in the
+browser.
+
+357 tests.
+
+## 88. A board answer that cites no card says so (2026-11-21)
+
+Asked "what is rag fusion?" on a 141-card board, the answer was read as an
+explanation (§66) and searched the board (73 cards). Its four steps were the
+words of the board's *Multi-Query & RAG-Fusion* picture card (§39), but it
+cited nothing, and its example, which no card gives, had no Beyond line. It
+read as the model's own knowledge and was not marked as either.
+
+- **An uncited answer is said to be so.** When an answer from the board (a
+  search, or cards chosen by hand), with cards in context, cites none of
+  them, the done event carries `uncited`, and the page says under the
+  answer: "No card is cited in this answer, so nothing shows it comes from
+  your board - it may be the model's own knowledge." Not for Board off,
+  Explain more or a file. It reads the finished answer only and changes
+  nothing the model is asked.
+
+Tried and dropped: a sentence after the task's shape (`tasks.task_note`),
+for board answers - cite each card after what you use from it, a picture's
+card too, and put an example of your own after the Beyond line. With the
+real model on a copy of the RAG board, six shaped questions (explain,
+compare, summarize), each once without and once with it, the same search
+in both: cards cited 1/1/4/3/6/2 without, 4/1/5/3/13/1 with. Without it,
+"what is rag fusion?" cited only the RAG-Fusion card and gave its steps
+right; with it, the answer called RAG Fusion hybrid search (vector plus
+BM25) and cited three Hybrid Search cards beside the right one - told to
+cite each card, it drew in cards that were only near the question. Its
+made-up examples still sat in the board part, cited, in both; what went
+after the Beyond line was an added analogy. All six answers without the
+sentence cited cards, so the uncited answer seen first was not the rule.
+The sentence was taken out.
+
+Not done: a made-up example in an explanation is cited as if a card gave
+it, with or without the sentence (seen in five of six answers); a fix needs
+its own real-model comparison. The warning also shows on an answer that
+rightly says the cards do not cover a question, since that cites nothing.
+
+358 tests.
+
+## 89. Explain more: understand, plan, answer - in a file's conversation too; page lists as links (2026-11-21)
+
+Two things the owner found in a conversation with *Context Engineering.pdf*.
+
+**Page lists were plain text.** An answer cited "(p. 13)" as a link but
+"(p. 4, p. 13)" as plain words, as if it cited nothing: the page pattern in
+`Prose.tsx` took one page or a range only. It now takes a list of up to
+twelve, "(p. 4, p. 13)", "(pp. 4, 12)" or "(p. 4; p. 12-13)", and draws each
+page as a link of its own inside the one pair of brackets.
+
+**Explain more was dropped in a file's conversation.** The page sent
+`explain` only for the board's conversation (`!branch`), while the chip
+still showed on; asked "tell me example for this workflow", the file was
+searched as usual (12 passages of 668), the answer said the document has no
+such example, and gave one under *Beyond this file*. The owner also asked
+for Explain more to be a chain of its own: read the conversation, plan how
+to meet what is wanted, then answer.
+
+- **In a file's conversation** Explain more now sends nothing from the file
+  (`POST /api/files/{fid}/ask` with `explain`): no passages, no pictures of
+  pages, no calculator, the file's tasks not run - the conversation and the
+  model's own knowledge, with `EXPLAIN_SYSTEM`, as on the board (§86). Page
+  citations are taken out of the conversation and the answer, as card
+  citations are. The answer's heading says "not this file".
+- **Understand and plan** (`tasks.run_explain`), for the board's
+  conversation and a file's: one JSON call (30 s, then hung up; no tools,
+  so it cannot search) reads the last four turns, up to 1,500 characters
+  each with citations out, and the newest message, and replies with what is
+  wanted ("You want ...") and 2 to 4 points for the answer. Both are checked
+  (`clean_explain_plan`); anything unusable answers as it stands, as before.
+  The reading goes to the page as a `task` event ("explain", no steps), so
+  the chip and "You want ..." line show as for other tasks; the plan is said
+  after the question, last, so the cached start of the prompt stays put.
+- **Answer** with `EXPLAIN_SYSTEM`, following the plan.
+
+With the real model, against copies of the PDF and the RAG board, each case
+twice without the plan and twice with it: in all 12 answers nothing from the
+file or board was sent. The readings were right each time - "You want a
+concrete example of the Context Engineering workflow to see how the three
+phases work in practice"; "You want a concrete example of how RAG-Fusion
+works in practice". For the file's workflow both gave a scenario through the
+three phases (a researcher's crop data without the plan; a support agent
+with a customer's ticket history, with it), in 11-13 s either way. For "give
+me an example of this" after RAG-Fusion, without the plan the example was a
+recipe search in 1,500-1,800 characters, 6-7 s, and described RRF as
+favouring documents near the top of *any* list; with it, a running-shoe
+query walked through each step with ranks in each list and RRF rewarding
+documents high in several, 2,700-2,900 characters, 12 s. "Explain it like
+I'm new to RAG" read the need right both times with the plan (1,700-3,200
+characters, 8-12 s). The plan costs one short call: 0 to 6 s more.
+
+Not done: the bracketed reference numbers a paper's text carries
+("[1147, 405, 340]") are copied into file answers as if they were sources;
+an Explain more answer is longer with the plan in most cases, which the
+owner may or may not want.
+
+361 tests.
+
+## 90. A table with formulas keeps its columns (2026-11-21)
+
+Asked for the differences between context engineering and prompt
+engineering, a file answer compared them in a table whose cells held
+formulas with a conditional bar - $P_\theta(Y | \text{prompt})$. The page
+split each row on every "|", so those rows fell apart into extra columns of
+raw LaTeX ("$\arg\max_{\text{prompt}} P_\theta(Y" in one cell, the rest in
+the next). And the chat breaks words anywhere, so a narrow first column read
+"Dimens / ion", "Definiti / on".
+
+- **Cells** (`Prose.splitCells`): formulas (the same pattern the page draws
+  maths with, §61), `code`, and "\|" are set aside before a row is split
+  on "|", then put back. Checked on the row from the owner's answer: three
+  cells, each formula whole; "$5 | $10" still splits in two, since a price
+  is not a formula; "a \| b" stays one cell and reads "a | b".
+- **Whole words in cells**: table cells in the chat wrap at spaces
+  (`overflow-wrap: break-word`, at least 7 characters wide); a word longer
+  than the column may still break, and a wide table scrolls, as before.
+
+Not done: a formula the model writes without dollar signs is not known to
+be one, so a bar in it still splits the row.
+
+361 tests.
+
+## 91. Add to board keeps a table the answer wrote (2026-11-21)
+
+Asked for the differences between context engineering and prompt
+engineering, the answer was a comparison table the model wrote itself (the
+compare shape, §66), every cell cited, with a line on which fits when. Add
+to board drafts "what this answer adds" (§34, §53) - made for Explain more
+answers - and turned it into a short paragraph titled "Context Engineering
+as System Optimization Science": the table was gone, and one clause ("ensuring
+performance remains stable even as data scales") was not in the answer.
+Make a table already put its table on the card as it is (§85); a table in
+the answer as written did not.
+
+- **The card holds the answer as written** when its part before the Beyond
+  line has a markdown table (a row of cells and a separator row): the words
+  around the table too, card citations taken off, as for §85. The title is
+  the question; the drafter still chooses the card it belongs with and how
+  they relate.
+- **Which wins**: a Make a table table shown in the answer's place, then a
+  summary shown (§87), then a table in the answer as written, then the
+  drafted card as before. Answers without a table are drafted as before.
+
+Not done: the drafter can still add a clause the answer does not say, in
+the cards it drafts for answers without a table; nothing checks a drafted
+card against the answer.
+
+361 tests.
+
+## 92. A picture of the board holds every card, however it is zoomed (2026-11-21)
+
+Exporting a picture (§7c) while zoomed in gave an image sized for the whole
+level that held only the cards on screen: a wide empty field, a few cards at
+one side, and links running off to nothing. The canvas puts only the cards in
+view on the page (`onlyRenderVisibleElements`, kept for speed on big levels),
+and the picture is a copy of the page, so cards out of view were never in it.
+At the zoom a board opens at, every card is in view, which is why it looked
+right most of the time.
+
+The export now turns that setting off for its own length: `runExport` in
+`Canvas.tsx` sets `drawAll`, `waitForAllCards` (`exportImage.ts`) waits,
+frame by frame, until every card of the level is on the page and measured by
+xyflow (eight seconds at most, then it says so), gives the links one more
+frame, and only then reads the level's bounds and renders. The setting comes
+back on afterwards, whether the export worked or not. Measuring after the
+cards are drawn also fixes the bounds: a card never drawn had no measured
+size.
+
+Checked in the browser on "SWIFT Lab Visitors" (41 cards): zoomed in with 5
+cards on the page, the picture before the change held those 5 and their
+links; after it, all 41, the same as an export at the opening zoom. Panned to
+an empty corner with no card on the page, the picture still held all 41, and
+the canvas went back to drawing only what is in view.
+
+Not done: on a level with thousands of flat cards (no groups), drawing them
+all for the export may take seconds; not measured.
+
+361 tests.
+
+## 93. @ in a card's text names another card and links the two (2026-11-21)
+
+Wanted: while writing a card, a way to point at another card from the text,
+the way a note-taking app does, with the board showing the same thing as a
+link. Three directions were drawn (`docs/mockups/card-links.html`): the link
+always added, offered after each choice, or a remembered switch in the list.
+The owner chose **always added**.
+
+What was done:
+
+- **The mark is the one answers already cite with**, `[[card-id]]`. Card text
+  already showed it as a chip with the other card's title that goes to the
+  card when clicked (`CardRef`), so nothing new was needed to show it, and
+  renaming the other card renames the chip.
+- **Writing.** Typing `@` - at the start of the text or after a space or
+  bracket, so `me@example.org` does not open it - opens a list of up to eight
+  cards under the card (a `NodeToolbar`, so the card's `overflow: hidden`
+  does not cut it off). Titles holding the words typed; those starting with
+  them first, then this level's cards before the rest; a card in another
+  level shows its group's name. ↑ ↓ and Enter or Tab choose, a click
+  chooses (pressing the list keeps the caret in the card), Esc closes the
+  list without leaving the card, and a space with nothing matching closes
+  it. While the card is written a reference reads `@[Title]` (`toWriting`,
+  `text.ts`); on saving, each `@[label]` the editor gave out becomes
+  `[[id]]` again (`fromWriting`). One typed or changed by hand stays as
+  written. Two cards of one title get `Title (2)`.
+- **The link.** On saving, each card the text names that it did not name
+  before, and that is not already linked to this card either way, gets a
+  link from this card - in the same `store.run` as the text, so one Ctrl+Z
+  takes back both. Deleting a reference later leaves the link; links are
+  removed on the board, as before. A card in another level is linked as any
+  link across levels is, drawn to its group.
+- **What the model and search read.** `named_cards` (`search_index.py`)
+  turns each `[[id]]` in a card's text into the other card's title in
+  quotes, in the context (`ask.card_text`) and in the search index
+  (`card_fields`). Left as an id, the model could take card B's id inside
+  card A's text for a citation of A's words; as a title, search also finds
+  the words. A card no longer on the board leaves nothing.
+
+Checked in the browser on a five-card board: `@ba` listed Basics, Base and
+target, and Baseline results (with "Experiments" beside it); choosing Base
+and target put `@[Base and target]` in the text, stored
+`[[01M800QR...]]`, showed the chip and drew the link; a second reference to
+the same card added no second link; a card inside Experiments was linked;
+choosing with a click kept the card in editing. Ctrl+Z took the reference
+and the link back together.
+
+Not done: breaking a card into cards takes card marks out, so its
+references are dropped; the board's Find index (`ops.py`) still holds the
+raw id; not tried with the real model - the prompt did not change, only what
+a card's text says.
+
+362 tests.
+
+
+## 94. A card is written as it will look: colours, callouts and tables (2026-12-21)
+
+The owner wanted to write a card "the way I want": a full text editor in
+each card, colours, and tables with a style - and one click that makes the
+whole card look good (§95). Until now a card was plain Markdown typed in a
+textarea and drawn by Prose only once editing stopped (§69).
+
+Decided with the owner, question by question:
+
+- **What you see is what you edit.** Double-click a card and it stays drawn
+  as it is, now editable: TipTap 3 (MIT, works offline) in place of the
+  textarea. It is loaded only when a card is first edited, as its own chunk
+  (`CardEditor-*.js`, 488 kB), so opening a board costs nothing more.
+- **Markdown stays underneath.** A card's `content.text` is still Markdown,
+  so search, the model, export, backups and old cards need no change.
+  `cardDoc.ts` turns Markdown into the editor's document and back; Prose
+  draws the same Markdown when not editing. What Markdown cannot say is
+  written in small marks of our own:
+  - `[words]{c=pink h=yellow}` - text colour and highlight;
+  - `++words++` - underline;
+  - `> [!note]`, `> [!tip]`, `> [!warning]` - a callout (GitHub's
+    `[!important]` and `[!caution]` are read as note and warning);
+  - `{table=striped}` (or `boxed`, `plain`) on the line above a table -
+    its look; `header` is the default and is not written;
+  - `{bg=green} ` at the start of a cell - its colour; a column's alignment
+    is the separator row's colons, as in GitHub Markdown.
+- **Named colours, not any colour.** Red, orange, yellow, green, blue,
+  purple, pink and grey, each defined per theme (`--mbc-*` in
+  `styles.css`), so a pink word stays readable on Dusk and on Daylight. The
+  card's own background keeps any colour (§71). A table's header takes the
+  card's colour.
+- **The format row.** Above the card while it is edited: heading (1-3),
+  bold, italic, underline, colour and highlight, bullets, tasks, a table
+  (with its own menu when the caret is in one: look, column alignment, cell
+  colour, add and remove rows and columns, header row on or off), "More"
+  (numbers, quote, callouts, code, divider, formula, strike, link) and Open
+  wide. Typing `/` at a line's start offers the same tools; `@` still names
+  a card (§93), now as a chip in the editor too. Open wide shows the card in
+  a large sheet over the board; Esc or a click outside saves and closes.
+- **Pasting.** Formatting pasted from a web page or Word is kept where a
+  card can hold it; colours go to the nearest named colour (by hue; greys,
+  near-black and near-white are dropped). Ctrl+Shift+V pastes plain text. A
+  bare link pasted into an empty card still makes it a link card.
+- **Saving** is as before: one `node.update` op 1.5 s after the last key,
+  on leaving the card, on Esc or Ctrl+Enter - and an `edge.create` in the
+  same op batch for each card newly named with `@`.
+- **What search and the model read.** `plain_look` (`search_index.py`)
+  takes the colour marks, `++`, the table-look line and cell colours out of
+  the text before it is indexed or put in a prompt (`card_words`), and a
+  callout reads as "Tip:" - the model sees the words, not the look.
+
+The round trip is pinned down by 37 unit tests in `web/src/cardDoc.test.ts`
+(vitest 2 - vitest 3 wants Vite 6): every kind of block and mark, nested
+lists, a numbered list starting at 3, `C++` left alone, alignment, a cell
+with `|` in it. Checked in the browser on a test board: a card with pink
+words, a highlight, a striped table with a green cell, a note callout and an
+`@` chip looks the same while drawn and while edited; `/ca` offered the
+three callouts; colouring a selection and pressing Esc stored only the
+changed line; Open wide on Dusk; the table menu's Striped wrote
+`{table=striped}` above the table.
+
+Tried and dropped: a separate rich-text format (HTML or the editor's JSON)
+stored beside the Markdown - two sources of truth, and every reader of
+cards would need to change. Table looks were first drawn on every Prose
+table; they now apply only in cards and the editor, so answer tables in the
+chat look as before.
+
+Not done: pictures in a card's text; a choice of font; tables inside a list
+item; the selection bar's AI menu and the format row are not reachable by
+keyboard alone.
+
+364 tests.
+
+
+## 95. Beautify gives a card the new look, its words unchanged (2026-12-21)
+
+The owner wanted every card made to look good "by the agent in one click".
+Beautify (§78-79) only grouped the card's own pieces into lists, headings
+and paragraphs; the model never writes a word. It now also adds, sparingly,
+the look §94 made possible - and the words still cannot change.
+
+- **What it may add.** A heading in the card's own colour (its colour drawn
+  to the nearest named colour, `nearest_named`; a card with no colour or a
+  grey one gets a plain heading). A callout - only where a piece itself
+  begins "Note", "Tip", "Warning", "Important" or "Caution"; asked for
+  anywhere else, the pieces stay a paragraph. At most three highlighted
+  phrases, each one the model copies exactly from one piece (one to six
+  words, not inside a link, a colour or bold); one it did not copy exactly
+  is dropped, not fixed. A lone label such as "Steps:" now leads its list
+  in bold instead of being the list's first item - the real model put it
+  in the list.
+- **What it leaves alone.** A card that already has a table, a quote or
+  callout, or code: it was laid out by hand, and Beautify says so ("It has a
+  table, a quote or code already") rather than undo it. No tables are made
+  from text - the agreed rule was tables only where the words stay in
+  reading order, and the plan of pieces cannot promise that yet.
+- **One click.** In the format row, a sparkle: the card is laid out in
+  place, with Keep and Undo beside it. In the card's AI menu, as before,
+  with a preview and Apply. For several cards, "Beautify these" in the
+  selection's AI menu: one card after another (the model has one question
+  slot), all shown before anything changes, and Apply to all is one
+  `store.run` - one Ctrl+Z takes back every card. At most 20 cards a run.
+
+With the real model (Qwen3.5, warm): a six-line visit card came back with
+its heading in pink, "22 October 2026" and "visitor badges" highlighted,
+Visitors as bullets, Steps as numbers and the Note as a note box, in 3.4-
+13.8 s; a four-sentence paragraph on analogy got one tip callout and two
+highlights and stayed a paragraph, in 2.3 s. Every run kept the words, in
+order. In the browser: the sparkle laid the card out in place and Undo put
+it back exactly; on three selected cards, one was laid out and two were
+left ("read well as they are" - one had a table); Apply to all and Ctrl+Z.
+
+Found on the way: the selection's AI menu, where it dropped over the
+selected cards, was drawn under them and under xyflow's selection box, so
+its buttons could not be clicked. While it is open it now stands above
+them.
+
+Not done: tables from "Label: value" lines; Beautify for a whole board.
+
+364 tests.
+

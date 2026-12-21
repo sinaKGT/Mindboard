@@ -55,6 +55,18 @@ const PATHS: Record<string, ReturnType<typeof P>[]> = {
   // sparkles: the AI's actions on a card
   sparkle: [P('M7 2.5c.4 2.4 1.6 3.6 4 4-2.4.4-3.6 1.6-4 4-.4-2.4-1.6-3.6-4-4 2.4-.4 3.6-1.6 4-4Z'),
             P('M12 10v3M10.5 11.5h3')],
+  // the card editor's tools (DESIGN.md 94)
+  highlight: [P('M9.5 3 13 6.5 7.5 12H4v-3.5Z'), P('M3 14h10')],
+  tasks: [P('M2.5 3.5h4v4h-4z'), P('M3.3 5.6l.9.9 1.6-2'), P('M8.5 5.5h5M2.5 10h4v3.5h-4zM8.5 11.7h5')],
+  expand: [P('M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9')],
+  quote: [P('M3.5 4v8M7 5h6M7 8h6M7 11h4')],
+  note: [P('M8 13.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11Z'), P('M8 7.3v3.2M8 5.2h.01')],
+  warning: [P('M8 2.5 14 13H2Z'), P('M8 6.5v3M8 11.2h.01')],
+  code: [P('M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5')],
+  formula: [P('M10.5 3H6l3 5-3 5h4.5')],
+  'align-left': [P('M3 4h10M3 7h6M3 10h10M3 13h6')],
+  'align-center': [P('M3 4h10M5 7h6M3 10h10M5 13h6')],
+  'align-right': [P('M3 4h10M7 7h6M3 10h10M7 13h6')],
   external: [P('M9 3.5h3.5V7'), P('M12.5 3.5 7.5 8.5'), P('M11 9.5v2.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h2.5')],
 }
 

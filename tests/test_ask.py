@@ -102,6 +102,25 @@ def test_every_kind_of_card_says_what_it_holds(dd, board, cards):
     assert "(text, in Sensors / Power) Solar" in text, "a card says which groups it sits in"
 
 
+def test_a_card_named_in_a_card_reads_as_its_title():
+    """@ puts [[id]] in a card's text (DESIGN.md 93): the model reads the other
+    card's title there, not an id it could take for a citation of this card,
+    and search finds the words; a card no longer here leaves nothing."""
+    from mindboard.search_index import card_fields
+    a, b, gone = ulid(), ulid(), ulid()
+    nodes = {
+        a: {"id": a, "type": "text", "title": "Analogy", "parent": None,
+            "content": {"text": f"Mapping relations, see [[{b}]] and [[{gone}]]."}},
+        b: {"id": b, "type": "text", "title": "Base and target", "parent": None,
+            "content": {"text": "Two situations."}},
+    }
+    text = ask.card_text(nodes[a], nodes)
+    assert 'see "Base and target" and .' in text
+    assert b not in text and gone not in text
+    assert '"Base and target"' in card_fields(nodes[a], nodes)["body"]
+    assert nodes[a]["content"]["text"].count("[[") == 2, "the card itself is left as it is"
+
+
 def test_pictures_go_in_as_pictures_shrunk_and_labelled(dd, board, cards):
     ctx = ask.build(dd, conn_for(dd, board["id"]), board["id"], [cards["plan"], cards["video"]])
     assert [p.card for p in ctx.pictures] == [cards["plan"], cards["video"]], "a video by its cover"
@@ -477,70 +496,55 @@ def test_asking_with_nothing_chosen_asks_the_whole_board(client, board, cards):
 
 # ----------------------------------------------------------- conversation --
 
-def test_explain_more_answers_from_the_conversation_without_searching(dd, board, cards, monkeypatch):
-    from mindboard import retrieve
-
-    monkeypatch.setattr(retrieve, "search", lambda *a, **k: pytest.fail("searched the board"))
-    ctx = ask.build(dd, conn_for(dd, board["id"]), board["id"], [], "explain it more",
-                    keep=[cards["mount"], "0" * 26], explain=True)
-    assert ctx.mode == "explain" and ctx.cards == [cards["mount"]], "gone cards drop out"
-    msgs = ask.messages(ctx, "explain it more", [])
-    assert ask.EXPLAIN in msgs[-1]["content"] and "examples" in msgs[-1]["content"]
-    assert ask.EXPLAIN not in msgs[0]["content"], "the start of the prompt stays put"
-    nothing = ask.build(dd, conn_for(dd, board["id"]), board["id"], [], "and why?", explain=True)
-    assert nothing.cards == [] and "answer from the conversation" in nothing.text
-
-
-def test_explain_more_is_said_last_with_the_question(dd, board, cards):
-    """DESIGN.md 80: a note said after it - the task's shape, the dates - pulled
-    the answer back to "the cards have none"."""
-    ctx = ask.build(dd, conn_for(dd, board["id"]), board["id"], [], "give me two examples",
-                    keep=[cards["mount"]], explain=True)
-    ctx.task_note = "\n\n(say plainly if some could not be found)"
-    asked = ask.messages(ctx, "give me two examples", [])[-1]["content"]
-    assert asked.endswith(f"({ask.EXPLAIN})") and asked.index("could not be found") < asked.index(ask.EXPLAIN)
-    assert "cite nothing there" in ask.EXPLAIN and "Rule 3 does not apply" in ask.EXPLAIN
-
-
-B = "Beyond your board:\nA flood model, say."
 ID = "01M76XQDBKCQMQRNJ3Z31WD14R"
 
 
-@pytest.mark.parametrize("opening", [
-    # what the real model wrote, DESIGN.md 80
-    f"Based on the cards provided, there are no specific examples of the Nottingham Digital Twin's "
-    f"features listed. The cards only identify the project as a digital representation [[{ID}]].",
-    f"The cards provided do not contain a definition, description, or examples of what the twin is. "
-    f"They only list names of visitors and a report title [[{ID}]].",
-    f"Your board lists visitors to the SWIFT Lab, but it does not contain examples of how other "
-    f"cities use digital twins [[{ID}]].",
-    "Your cards do not contain information on how data gets into the twin.",
-    "However, there is no description of the pipeline.",
-])
-def test_explain_more_drops_what_the_cards_lack(opening):
-    assert ask.without_lack(f"{opening}\n\n{B}") == B
+def test_explain_more_sends_nothing_from_the_board(dd, board, cards, monkeypatch):
+    """DESIGN.md 86: the model's own knowledge and the conversation - no
+    search, no cards, not even those chosen or kept."""
+    from mindboard import retrieve
+
+    monkeypatch.setattr(retrieve, "search", lambda *a, **k: pytest.fail("searched the board"))
+    ctx = ask.build(dd, conn_for(dd, board["id"]), board["id"], [cards["plan"]], "explain it more",
+                    keep=[cards["mount"]], explain=True)
+    assert ctx.mode == "explain" and ctx.cards == [] and ctx.text == "" and ctx.pictures == []
+    history = [{"role": "user", "text": "where does it go?"},
+               {"role": "assistant", "text": f"On the corner [[{ID}]].\n  - at 4 m [[{ID}]], facing south."}]
+    msgs = ask.messages(ctx, "give me two examples", history)
+    assert msgs[0] == {"role": "system", "content": ask.EXPLAIN_SYSTEM}
+    assert "cite nothing" in ask.EXPLAIN_SYSTEM and "board" in ask.EXPLAIN_SYSTEM
+    assert msgs[2]["content"] == "On the corner.\n  - at 4 m, facing south.", "citations out, indents kept"
+    assert msgs[-1]["role"] == "user" and msgs[-1]["content"].startswith("give me two examples")
+    assert not any("CARDS" in str(m["content"]) for m in msgs)
 
 
-def test_explain_more_keeps_what_the_cards_say():
-    kept = (f"Michael Gallagher visited on 19 October 2026 [[{ID}]]. His email address is not "
-            f"published on the record [[{ID}]].\n- He leads climate resilience.\n- 2 visits.")
-    assert ask.without_lack(f"{kept}\n\n{B}") == f"{kept}\n\n{B}", "facts, and the list, stay"
-    got = ask.without_lack(f"Based on the cards provided, the twin is a model of Nottingham [[{ID}]]. "
-                           f"The cards do not describe its data.\n\n{B}")
-    assert got == f"The twin is a model of Nottingham [[{ID}]].\n\n{B}"
-    alone = "The cards do not contain examples."
-    assert ask.without_lack(alone) == alone, "with no Beyond part, it is all there is to say"
+def test_an_explain_more_answer_cites_nothing():
+    ctx = ask.Context([], "", mode="explain")
+
+    class Talk:
+        waiting = False
+
+        def stream(self, *a, **k):
+            yield {"type": "text", "text": f"A twin mirrors a city [[{ID}]].\nNEXT: How?"}
+            yield {"type": "done"}
+
+    done = [e for e in ask.answer_events(Talk(), ctx, "what is it?", [], False) if e["event"] == "done"][0]
+    assert done["answer"] == "A twin mirrors a city." and done["dropped"] == [], "taken out, not counted as invented"
 
 
-def test_explain_more_is_not_read_first_nor_its_steps_run(client, board, cards, model):
-    """DESIGN.md 80: the request is not planned - no task, no steps searching
-    a board Explain more means not to search."""
+def test_explain_more_is_planned_from_the_conversation_and_searches_nothing(client, board, cards, model):
+    """DESIGN.md 80, 86, 89: no steps searching a board Explain more means
+    not to use - its own chain reads what is wanted and plans the answer."""
     res = client.post(ask_url(board["id"]), headers={"X-Mindboard-Token": TOKEN},
                       json={"question": "give me two examples", "explain": True, "keep": [cards["mount"]]})
     assert res.status_code == 200, res.text
     got = events(res, tasks=True)
-    assert not [e for e, _ in got if e in TASK_EVENTS]
-    assert got[0][1]["mode"] == "explain" and got[-1][0] == "done"
+    task = [d for e, d in got if e == "task"]
+    assert task == [{"task": "explain", "about": "", "output": "", "reading": "You want two examples of the corner mount.",
+                     "steps": [], "trouble": ""}]
+    assert not [e for e, _ in got if e in ("step", "task_step")]
+    ctx = [d for e, d in got if e == "context"][0]
+    assert ctx["mode"] == "explain" and ctx["cards"] == [] and got[-1][0] == "done"
 
 
 def test_cards_an_answer_drew_on_stay_in_the_conversation(dd, board, cards, monkeypatch):
@@ -792,6 +796,42 @@ def test_beautify_only_organises_the_cards_own_words():
     # a long paragraph is cut at its sentences, every word kept
     long = "First point here. " * 8 + "Second, longer point that goes on. " * 4
     assert ask._words(" ".join(ask.beautify_pieces(long))) == ask._words(long)
+
+
+def test_beautify_adds_a_restrained_look_to_the_same_words():
+    """DESIGN.md 94: headings in the card's own colour, a callout only where a
+    piece itself begins Note/Tip/Warning, at most three exact phrases
+    highlighted; a card with a table, quote or code is left as it is."""
+    import json as js
+    from mindboard.search_index import plain_look
+    text = "Visit\nHost: Nigel, Chair of ALBUM\nWhen: Thursday 10:30\nNote: bring the badges"
+    plan = {"blocks": [{"kind": "heading", "pieces": [1]}, {"kind": "text", "pieces": [2, 3]},
+                       {"kind": "callout", "pieces": [4]}],
+            "marks": [{"piece": 3, "words": "Thursday 10:30"}, {"piece": 2, "words": "not there"},
+                      {"piece": 2, "words": "Chair of [x]"}]}
+    got = ask.beautify(DraftModel(js.dumps(plan)), "T", text, colour="#f5a3cb")
+    assert got["changed"]
+    assert got["text"] == ("### [Visit]{c=pink}\n\n**Host:** Nigel, Chair of ALBUM  \n"
+                           "**When:** [Thursday 10:30]{h=yellow}\n\n> [!note]\n> **Note:** bring the badges")
+    assert ask._words(plain_look(got["text"].replace("> [!note]\n", ""))) == ask._words(text), "the same words"
+    # no colour of its own: a plain heading; a "callout" the words do not name: text
+    plain = ask.beautify(DraftModel(js.dumps({"blocks": [{"kind": "heading", "pieces": [1]},
+        {"kind": "callout", "pieces": [2, 3, 4]}]})), "T", text)
+    assert plain["text"].startswith("### Visit\n\n**Host:**") and "[!" not in plain["text"]
+    # at most three highlights
+    many = {"blocks": [{"kind": "bullets", "pieces": [1, 2, 3, 4]}],
+            "marks": [{"piece": i, "words": w} for i, w in [(1, "Visit"), (2, "Nigel"), (3, "Thursday"), (4, "badges")]]}
+    assert ask.beautify(DraftModel(js.dumps(many)), "T", text)["text"].count("{h=yellow}") == 3
+    # laid out already: left alone, and said
+    for laid in ["| a | b |\n| --- | --- |\n| 1 | 2 |", "> [!tip]\n> x", "```\ncode\n```"]:
+        assert ask.beautify(DraftModel(js.dumps(plan)), "T", laid) == {"text": laid, "changed": False,
+                                                                       "why": "laid out already"}
+    # a label alone leads its list rather than being its first item
+    steps = "Steps: meet; tour; lunch"
+    led = ask.beautify(DraftModel(js.dumps({"blocks": [{"kind": "numbered", "pieces": [1, 2, 3, 4]}]})), "T", steps)
+    assert led["text"] == "**Steps:**\n\n1. meet\n2. tour\n3. lunch"
+    assert ask.nearest_named("#f5a3cb") == "pink" and ask.nearest_named("#6ea8fe") == "blue"
+    assert ask.nearest_named("#8a8f98") is None and ask.nearest_named("red") is None
 
 
 def test_beautify_route_writes_nothing(client, board, cards):
@@ -1285,3 +1325,82 @@ def test_board_off_asks_the_model_alone(client, board, cards, model):
     msgs = ask.messages(ask.own_context(), "q", [])
     assert msgs[0]["content"] == ask.OWN_SYSTEM and "board" not in msgs[-1]["content"].lower()
     assert "CARDS" not in ask.OWN_SYSTEM
+
+
+LONG_ANSWER = ("The corner mount is best for the camera because it sees both doors and the yard, "
+               "and it stays out of reach [[" + "A" * 26 + "]]. The wall mount was cheaper at 40 pounds "
+               "but it misses the gate, and it shakes in the wind on the north side [[" + "B" * 26 + "]]. "
+               "The pole mount needs a concrete base and a permit, which takes weeks to arrange, so it was "
+               "left aside for now. All three take the same bracket and the same cable run back to the "
+               "house.\nNEXT: Which is cheapest?")
+
+
+def test_an_answer_is_summarised_in_its_own_words():
+    """DESIGN.md 87: a sentence with a number the answer never said is dropped,
+    a citation it did not make is taken out, and the Beyond part stays apart."""
+    a, z = "A" * 26, "Z" * 26
+    model = DraftModel(f"**Summary**\n- The corner mount is best [[{a}]] [[{z}]].\n"
+                       "- The wall mount cost 75 pounds.\n- The wall mount misses the gate. [[" + "B" * 26 + "]]\n"
+                       "NEXT: Why?")
+    got = ask.answer_summary(model, LONG_ANSWER + "\nBeyond your board:\nConsider wind load.")
+    assert got["board"] == (f"- The corner mount is best [[{a}]].\n"
+                            "- The wall mount misses the gate. [[" + "B" * 26 + "]]")
+    assert got["beyond"] == "Consider wind load.", "a short part is kept as it is"
+    assert got["dropped"] == 1 and got["note"] == ""
+    assert "Use only what the answer says" in model.asked[0][0]["content"]
+    assert len(model.asked) == 1, "only the long part is summarised"
+    assert "NEXT" not in model.asked[0][1]["content"]
+    assert ask.answer_summary(model, "Short.")["note"] == ask.ALREADY_SHORT
+    assert ask.answer_summary(DraftModel("It weighs 900 kg."), LONG_ANSWER)["note"] == ask.NOT_SUMMARISED
+
+    class Hung:
+        def chat(self, *a, **kw):
+            raise TimeoutError("hung up")
+    assert ask.answer_summary(Hung(), LONG_ANSWER)["note"] == ask.NOT_SUMMARISED
+
+
+def test_summary_route_writes_nothing(client, board, cards, model):
+    h = {"X-Mindboard-Token": TOKEN}
+    before = client.get(f"/api/boards/{board['id']}/graph", headers=h).json()
+    mount = cards["mount"]
+    answer = LONG_ANSWER.replace("A" * 26, mount)
+    res = client.post(f"/api/boards/{board['id']}/summary", headers=h, json={"answer": answer})
+    assert res.status_code == 200, res.text
+    got = res.json()
+    assert got == {"board": f"The corner mount is best [[{mount}]].", "beyond": "", "dropped": 1, "note": ""}
+    assert client.get(f"/api/boards/{board['id']}/graph", headers=h).json()["revision"] == before["revision"]
+
+
+def test_a_board_answer_that_cites_no_card_says_so():
+    """DESIGN.md 88: an answer from the board with no citation is marked."""
+    class Plain:
+        def stream(self, *a, **kw):
+            yield {"type": "text", "text": "RAG Fusion merges several searches.\nNEXT: Why?"}
+            yield {"type": "done"}
+    a = "A" * 26
+    ctx = ask.Context([a], f"CARDS\n[{a}] (image) Multi-Query & RAG-Fusion", mode="search")
+    done = [e for e in ask.answer_events(Plain(), ctx, "what is rag fusion?", []) if e["event"] == "done"][0]
+    assert done["uncited"] is True and done["cited"] == []
+    own = ask.Context([], "", mode="own")
+    done = [e for e in ask.answer_events(Plain(), own, "what is rag fusion?", []) if e["event"] == "done"][0]
+    assert done["uncited"] is False, "Board off cites nothing by design"
+
+
+def test_a_cards_look_is_not_read_as_words():
+    """Colours, highlights, underline, table looks, cell colours and callouts
+    (DESIGN.md 94) are marks of the card's look: the model and search read the
+    words in their order, and a callout's kind as a word."""
+    from mindboard.search_index import card_fields, plain_look
+    text = ("**Host:** Nigel, [Chair of ALBUM]{c=pink}, [Thursday]{h=yellow} and "
+            "[[a link](https://x.org)]{c=blue h=green}; ++under++ but C++ and C++\n\n"
+            "{table=striped}\n| Who | Status |\n| --- | --- |\n| David | {bg=green} confirmed |\n\n"
+            "> [!tip]\n> Arrive early")
+    plain = plain_look(text)
+    assert "**Host:** Nigel, Chair of ALBUM, Thursday and [a link](https://x.org); under but C++ and C++" in plain
+    assert "{table" not in plain and "{bg" not in plain and "| David | confirmed |" in plain
+    assert "> Tip:\n> Arrive early" in plain
+    a = ulid()
+    nodes = {a: {"id": a, "type": "text", "title": "Visit", "parent": None, "content": {"text": text}}}
+    assert "{c=" not in ask.card_text(nodes[a], nodes)
+    assert "Chair of ALBUM" in card_fields(nodes[a], nodes)["body"]
+    assert plain_look("Just words.") == "Just words."

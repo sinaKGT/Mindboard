@@ -19,7 +19,7 @@ from typing import Any, Iterator, Optional
 
 from . import retrieve
 from .assets import resolve
-from .search_index import BoardIndex, FileNotes, PictureNotes, card_notes, file_of
+from .search_index import BoardIndex, FileNotes, PictureNotes, card_notes, card_words, file_of
 from .ops import read_graph
 from .paths import DataDir
 
@@ -36,21 +36,6 @@ THINKING_TOKENS = 8192
 # (DESIGN.md 35). Cards chosen by hand always bring all their pictures.
 SEARCH_PICTURE_TOKENS = 2000
 BEYOND = "Beyond your board:"
-# DESIGN.md 80: asked for "two examples", the answer opened with a paragraph
-# saying the cards had none, and cited cards beside examples it made up itself
-EXPLAIN = ("Explain more: I want a full explanation, not only what the cards say - explain "
-           "step by step, in plain words, and give what I ask for (examples, an analogy, more "
-           "detail; one or two concrete examples if I name nothing). Cite a card only for what "
-           "that card itself says. Everything else - examples, analogies, how such things "
-           f"usually work - is your own knowledge: put it after the line \"{BEYOND}\", cite "
-           "nothing there and do not tie it to a card. Before that line, only what the cards "
-           "say that answers me - never claim a card says more than it does. Rule 3 does not "
-           "apply here: never write that the cards do not contain, describe or cover "
-           "something - the page already marks what is beyond them. If the cards hold "
-           "nothing that answers me, do not repeat them either: start the answer with that "
-           "line. "
-           "Say plainly when you are unsure, and do not make up names, places or figures. "
-           "Finish with the NEXT: lines as always.")
 # the model sometimes dresses the line up - **Beyond your board:**, a heading -
 # and the split then left the stray ** on both sides of it
 BEYOND_MARK = re.compile(r"(?:^[ \t]*#{1,6}[ \t]*)?(?:\*\*|__)?[ \t]*Beyond your board:[ \t]*"
@@ -122,6 +107,24 @@ Finish with three lines, each starting exactly "{NEXT}", each holding one
 question the person could ask next: short, in their words - one going deeper,
 one putting it to use, one on a neighbouring idea."""
 
+
+# Explain more (DESIGN.md 86): the model's own knowledge and the conversation,
+# nothing from the board. With the conversation's cards still sent (DESIGN.md
+# 34, 80), the answer opened by restating them, cited, and put the explanation
+# asked for under "Beyond your board"; the owner wants the board out of it.
+EXPLAIN_SYSTEM = f"""You are a clear, careful teacher. The person has asked you to explain more:
+answer from your own knowledge, building on the conversation so far. Do not
+mention cards, notes or a board, and cite nothing.
+
+Start with the explanation itself. Explain step by step, in plain words, and
+give what they ask for - examples, an analogy, more detail; one or two concrete
+examples if they name nothing. Say plainly when you are unsure or something may
+be out of date, and do not make up names, places or figures. Write a formula in
+LaTeX between dollar signs, like $E = mc^2$.
+
+Finish with three lines, each starting exactly "{NEXT}", each holding one
+question the person could ask next: short, in their words - one going deeper,
+one putting it to use, one on a neighbouring idea."""
 
 FILE_SYSTEM = f"""You answer questions about one document, from PASSAGES found in it for
 each question - its best-matching parts, not the whole document. A page given
@@ -458,7 +461,7 @@ def card_text(node: dict, nodes: dict[str, dict]) -> str:
     place = _where(node, nodes)
     head = f"[{node['id']}] ({kind}{f', in {place}' if place else ''}) {node.get('title') or 'Untitled'}"
     lines = []
-    note = str(c.get("text") or c.get("summary") or "").strip()
+    note = card_words(str(c.get("text") or c.get("summary") or ""), nodes).strip()
     if node["type"] == "link":
         lines += [f"address: {c['url']}"] if c.get("url") else []
         lines += [f"page says: {c['excerpt']}"] if c.get("excerpt") else []
@@ -610,15 +613,16 @@ def build(dd: DataDir, conn: sqlite3.Connection, bid: str, chosen: list[str],
     `keep` are the cards earlier answers in this conversation drew on (DESIGN
     34): they stay in context, first - so the model's prompt cache still holds
     them - and a search fills the rest of the budget. With `explain` (Explain
-    more) there is no search at all: the answer comes from those cards and the
-    conversation."""
+    more) nothing from the board goes in at all (DESIGN.md 86)."""
     graph = read_graph(conn, bid)
     nodes = {n["id"]: n for n in graph["nodes"]}
+    if explain:
+        # DESIGN.md 86: nothing from the board - the conversation and the
+        # model's own knowledge, whatever cards are chosen
+        return Context([], "", mode="explain", total=len(nodes))
     whole = not chosen
     kept = [i for i in dict.fromkeys(keep or []) if i in nodes]
-    if whole and explain:
-        ids, mode, how = expand(nodes, kept), "explain", ""
-    elif whole:
+    if whole:
         if not nodes:
             raise AskError("this board has no cards yet")
         if not question.strip():
@@ -667,9 +671,6 @@ def build(dd: DataDir, conn: sqlite3.Connection, bid: str, chosen: list[str],
     if mode == "search":
         text = (f"BOARD OUTLINE (its groups)\n{retrieve.outline(nodes)}\n\n"
                 f"CARDS (the {len(ids)} of the board's {len(nodes)} that match the question)\n")
-    elif mode == "explain":
-        text = ("CARDS (from this conversation so far)\n" if ids
-                else "CARDS\n(none yet - answer from the conversation)\n")
     else:
         text = "CARDS\n"
     text += "\n\n".join(blocks[i] for i in ids)
@@ -819,8 +820,8 @@ def messages(ctx: Context, question: str, history: list[dict]) -> list[dict]:
     The short reply after the cards keeps the turns alternating, as the chat
     template expects. Change the cards and the start changes - and they are
     read again, as they should be."""
-    if ctx.mode == "own":
-        msgs = [{"role": "system", "content": OWN_SYSTEM}]
+    if ctx.mode in ("own", "explain"):
+        msgs = [{"role": "system", "content": OWN_SYSTEM if ctx.mode == "own" else EXPLAIN_SYSTEM}]
         return _conversation(msgs, ctx, question, history)
     if ctx.mode == "file":
         # one file's passages (DESIGN.md 64), and its pages better seen than read
@@ -848,16 +849,17 @@ def _conversation(msgs: list[dict], ctx: Context, question: str, history: list[d
     newest question last, with any pictures pasted into it."""
     for turn in history:
         if turn.get("role") in ("user", "assistant") and str(turn.get("text", "")).strip():
-            msgs.append({"role": turn["role"], "content": str(turn["text"])})
-    # Explain more asks for a fuller answer; said with the question, not in
-    # the system prompt, so the start of the prompt - and its cache - stay put;
-    # and said last, so no note after it pulls the other way (DESIGN.md 80)
-    asked = (question.strip() + weighing(ctx.reading) + ctx.task_note + dates_note(ctx, question)
-             + (f"\n\n({EXPLAIN})" if ctx.mode == "explain" else ""))
+            said = str(turn["text"])
+            if ctx.mode == "explain":
+                # earlier answers' card citations would pull the board back in (DESIGN.md 86)
+                said = _uncited(said)
+            msgs.append({"role": turn["role"], "content": said})
+    asked = question.strip() + weighing(ctx.reading) + ctx.task_note + dates_note(ctx, question)
     if ctx.attached:
         # pasted pictures go with the newest question, after the cards, so the
         # start of the prompt - and what llama-server has cached - stays put
-        pasted: list[dict[str, Any]] = [{"type": "text", "text": PASTED_HEAD}]
+        head = PASTED_HEAD if ctx.mode not in ("own", "explain") else PASTED_ALONE
+        pasted: list[dict[str, Any]] = [{"type": "text", "text": head}]
         for p in ctx.attached:
             pasted.append({"type": "image_url", "image_url": {"url": p.data_url}})
         msgs.append({"role": "user", "content": pasted + [{"type": "text", "text": asked}]})
@@ -868,6 +870,16 @@ def _conversation(msgs: list[dict], ctx: Context, question: str, history: list[d
 
 PASTED_HEAD = ("PASTED with this question (not on the board): the picture below. Answer about it, "
                "and bring in the cards wherever they bear on it - cite them as usual.")
+# with no board in the answer (Board off, Explain more), nothing to bring in
+PASTED_ALONE = "PASTED with this question: the picture below. Answer about it."
+
+
+def _uncited(text: str) -> str:
+    """Text with its card citations taken out, and its page citations - an
+    Explain more in a file conversation (DESIGN.md 89) - with the space before
+    each, and nothing else touched: a nested list keeps its indentation."""
+    text = re.sub(r"[ \t]*\[\[[0-9A-Za-z]{26}\]\]", "", text)
+    return re.sub(r"[ \t]*\((?:p|pp)\.\s?\d[\d\s,;.\-–p]*\)", "", text).strip()
 
 
 def check_fits(ctx: Context, question: str, history: list[dict], think: bool) -> int:
@@ -958,50 +970,6 @@ def split_next(answer: str) -> tuple[str, str]:
     """The answer, and the first question it offers next."""
     answer, questions = split_nexts(answer)
     return answer, questions[0] if questions else ""
-
-
-# DESIGN.md 80: asked for examples with Explain more on, the model kept rule 3
-# ("if the cards do not answer, say so first") whatever the instruction said -
-# an opening "The cards do not contain examples... They only list visitors" in
-# four answers of six. Explain more wants it gone: the page already marks what
-# is beyond the board. These are the sentences dropped, and only there.
-LACK = re.compile(
-    r"\b(?:cards?|notes?|board|they|context|passages?)\b[^.!?\n]{0,80}?(?:"
-    r"(?:do(?:es)?\s*n[o']t|cannot|can't)\s+(?:\w+\s+){0,2}?(?:contain|describe|include|list|"
-    r"mention|provide|explain|give|say|cover|detail|offer|specify|show|define|hold)"
-    r"|only\s+(?:list|identif(?:y|ies)|mention|describe|note|confirm|state|show|give|say|"
-    r"contain|include|refer|provide|record|name)"
-    r"|(?:there\s+(?:are|is)\s+)?no\s+(?:specific|concrete|detailed|information|examples?|"
-    r"details?|mention|description|definition))", re.IGNORECASE)
-NONE_HERE = re.compile(r"^\s*(?:however,\s*)?there\s+(?:are|is)\s+no\b", re.IGNORECASE)
-BASED_ON = re.compile(r"^\s*(?:based\s+on|according\s+to)\s+(?:the|your)\s+(?:provided\s+)?"
-                      r"(?:cards|notes|board)(?:\s+provided)?,\s*", re.IGNORECASE)
-
-
-def without_lack(answer: str) -> str:
-    """An Explain more answer without its sentences on what the cards lack,
-    before the Beyond line - and with no part before the line if nothing
-    else was there. An answer with no Beyond part is left as it is: what the
-    cards lack is then the whole of what it says."""
-    answer = BEYOND_MARK.sub(BEYOND, answer)
-    board, mark, beyond = answer.partition(BEYOND)
-    if not mark or not beyond.strip():
-        return answer
-    lines = []
-    for line in board.split("\n"):
-        if not line.strip():
-            lines.append("")
-            continue
-        kept = []
-        for s in re.split(r"(?<=[.!?])[ \t]+", line):
-            if LACK.search(s) or NONE_HERE.match(s):
-                continue
-            plain = BASED_ON.sub("", s)
-            kept.append(plain[:1].upper() + plain[1:] if plain != s else s)
-        if kept:
-            lines.append(" ".join(kept))
-    board = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
-    return (board + "\n\n" if board else "") + mark + beyond
 
 
 def check_citations(answer: str, allowed: set[str]) -> dict:
@@ -1107,9 +1075,13 @@ def answer_events(model, ctx: Context, question: str, history: list[dict],
     picks = [] if questions else choices(answer)     # a quiz's question: its choices to tap
     next_question = questions[0] if questions else ""
     if ctx.mode == "explain":
-        answer = without_lack(answer)                   # DESIGN.md 80
+        answer = _uncited(answer)                       # nothing from the board: DESIGN.md 86
     result = check_citations(answer, set(ctx.cards))
-    yield {"event": "done", **result, "next": next_question, "nexts": questions or picks,
+    # DESIGN.md 88: an answer from the board that cites no card is said to be
+    # so under it - it reads as the person's notes but nothing shows it is
+    uncited = bool(ctx.mode in ("search", "chosen") and ctx.cards and result["board"]
+                   and not result["cited"])
+    yield {"event": "done", **result, "uncited": uncited, "next": next_question, "nexts": questions or picks,
            "choices": bool(picks),
            "stopped": bool(timings.get("stopped")),
            "tokens_per_second": timings.get("tokens_per_second")}
@@ -1167,14 +1139,18 @@ The card's text is given as numbered PIECES, in order. You do not write any
 text - you only say how to group the pieces, so not one word changes.
 
 Reply with JSON only, no other text:
-{"blocks": [{"kind": "...", "pieces": [1, 2]}]}
+{"blocks": [{"kind": "...", "pieces": [1, 2]}], "marks": [{"piece": 3, "words": "..."}]}
 
 - kind: "heading" (one short piece that names the part after it), "bullets"
-  (separate items, as a list), "numbered" (steps or ranks, in order) or
-  "text" (sentences that belong together, as a paragraph).
+  (separate items, as a list), "numbered" (steps or ranks, in order),
+  "callout" (pieces that begin with Note, Tip, Warning or Important, as a
+  box) or "text" (sentences that belong together, as a paragraph).
 - Use every piece exactly once, in the order given (1, 2, 3 ...).
 - Lists for items, a paragraph for flowing sentences; a heading only when
-  the text has clear parts. If it is fine as it is, one "text" block."""
+  the text has clear parts. If it is fine as it is, one "text" block.
+- marks: at most 3 short phrases worth a highlight - a key date, number,
+  name or term the card is about - each copied exactly from one piece.
+  [] when nothing stands out. Be sparing."""
 
 BEAUTIFY_CHARS = 6000
 BEAUTIFY_PIECES = 80
@@ -1248,14 +1224,62 @@ def _piece_md(piece: str) -> str:
     return piece
 
 
-def beautify(model, title: str, text: str) -> dict:
+# DESIGN.md 94: the colour names a card's colour is drawn nearest to
+_HUES = ((15, "red"), (40, "orange"), (70, "yellow"), (170, "green"),
+         (250, "blue"), (290, "purple"), (345, "pink"), (360, "red"))
+CALLOUT_START = re.compile(r"^\W*(note|tip|warning|important|caution)\b", re.I)
+MARK_MAX = 3
+# a table, a quote or callout, or code: Beautify leaves such a card as it is
+LAID_BLOCK = re.compile(r"^\s*(\||>|```|\{table=)", re.M)
+
+
+def nearest_named(colour: Optional[str]) -> Optional[str]:
+    """A card's colour ("#f5a3cb") as the nearest named colour, or None for
+    no colour, a grey or one not written as #rrggbb."""
+    m = re.fullmatch(r"#?([0-9a-fA-F]{6})", (colour or "").strip())
+    if not m:
+        return None
+    r, g, b = (int(m.group(1)[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    hi, lo = max(r, g, b), min(r, g, b)
+    light = (hi + lo) / 2
+    sat = 0 if hi == lo else (hi - lo) / (1 - abs(2 * light - 1))
+    if sat < 0.25 or light < 0.12 or light > 0.94:
+        return None
+    d = hi - lo
+    hue = ((g - b) / d) % 6 if hi == r else (b - r) / d + 2 if hi == g else (r - g) / d + 4
+    hue = (hue * 60 + 360) % 360
+    return next(name for top, name in _HUES if hue < top)
+
+
+def _highlight(piece: str, words: str) -> Optional[str]:
+    """`piece` with its first `words` highlighted - only an exact phrase of
+    one to six words, clear of any mark already in the piece."""
+    words = words.strip()
+    if not words or len(words) > 60 or len(words.split()) > 6 or re.search(r"[\[\]{}*_`|]", words):
+        return None
+    at = piece.find(words)
+    if at < 0:
+        return None
+    before, after = piece[:at], piece[at + len(words):]
+    if before.count("[") > before.count("]") or before.count("**") % 2:
+        return None                         # inside a link, a colour or bold
+    return f"{before}[{words}]{{h=yellow}}{after}"
+
+
+def beautify(model, title: str, text: str, colour: Optional[str] = None) -> dict:
     """The card's text organised - lists, numbered steps, short headings,
     bold labels - from its own pieces, so no word is changed, added or
-    lost: the model only groups them (DESIGN.md 79). {"text", "changed"};
-    as it was when the plan cannot be used. Writes nothing."""
+    lost: the model only groups them (DESIGN.md 79). With the look a card
+    can now carry (DESIGN.md 94): headings in the card's own colour, a
+    callout where a piece begins "Note", "Tip" or "Warning", and at most
+    three key phrases highlighted - all on the card's words, none changed.
+    {"text", "changed"[, "why"]}; as it was when the plan cannot be used.
+    Writes nothing."""
     text = text or ""
     if not text.strip():
         return {"text": text, "changed": False}
+    if LAID_BLOCK.search(text):
+        return {"text": text, "changed": False, "why": "laid out already"}
     head, rest = text[:BEAUTIFY_CHARS], text[BEAUTIFY_CHARS:]
     pieces, joins = _cut(head)
     # the pieces hold exactly the card's words, in order - else leave it be
@@ -1272,6 +1296,24 @@ def beautify(model, title: str, text: str) -> dict:
     blocks = got.get("blocks") if isinstance(got, dict) else None
     if not isinstance(blocks, list):
         return {"text": text, "changed": False}
+    # key phrases, highlighted in their pieces - a wrong one is dropped
+    marks = got.get("marks") if isinstance(got.get("marks"), list) else []
+    shown = list(pieces)
+    lit = 0
+    for mk in marks:
+        if lit >= MARK_MAX or not isinstance(mk, dict):
+            continue
+        try:
+            n = int(mk.get("piece"))
+        except (TypeError, ValueError):
+            continue
+        if not 1 <= n <= len(pieces) or shown[n - 1] != pieces[n - 1]:
+            continue
+        got_piece = _highlight(pieces[n - 1], str(mk.get("words") or ""))
+        if got_piece:
+            shown[n - 1] = got_piece
+            lit += 1
+    accent = nearest_named(colour)
     used: list[int] = []
     out: list[str] = []
     for blk in blocks:
@@ -1282,30 +1324,45 @@ def beautify(model, title: str, text: str) -> dict:
             idx = [int(i) for i in (blk.get("pieces") or [])]
         except (TypeError, ValueError):
             return {"text": text, "changed": False}
-        if not idx or kind not in ("heading", "bullets", "numbered", "text"):
+        if not idx or kind not in ("heading", "bullets", "numbered", "callout", "text"):
             return {"text": text, "changed": False}
         used += idx
-        parts = [pieces[i - 1] for i in idx if 1 <= i <= len(pieces)]
-        if len(parts) != len(idx):
+        if not all(1 <= i <= len(pieces) for i in idx):
             return {"text": text, "changed": False}
+        parts = [shown[i - 1] for i in idx]
+        # a callout only where the card's own words say what it is
+        callout = CALLOUT_START.match(pieces[idx[0] - 1]) if kind == "callout" else None
+        if kind == "callout" and not callout:
+            kind = "text"
         if kind == "heading":
-            joined = " ".join(parts)
+            joined = " ".join(pieces[i - 1] for i in idx)
             # a heading names a part: short, and not a "Label: value" line - a
             # whole "Role: Control room, ..." line came back as a heading
             if joined.endswith(":") or LABEL.match(joined) or len(joined.split()) > 8:
-                out.append(_piece_md(joined))
+                out.append(_piece_md(" ".join(parts)))
+            elif accent and not re.search(r"[\[\]{}]", joined):
+                out.append(f"### [{joined}]{{c={accent}}}")
             else:
                 out.append("### " + joined)
-        elif kind == "bullets":
-            out.append("\n".join(f"- {_piece_md(x)}" for x in parts))
-        elif kind == "numbered":
-            out.append("\n".join(f"{n}. {_piece_md(x)}" for n, x in enumerate(parts, 1)))
+        elif kind == "callout":
+            word = callout.group(1).lower()
+            box = {"important": "note", "caution": "warning"}.get(word, word)
+            out.append(f"> [!{box}]\n" + "\n".join(f"> {_piece_md(x)}" for x in parts))
+        elif kind in ("bullets", "numbered"):
+            # a label alone ("Steps:") leads its list, not its first item -
+            # the real model put it in the list (DESIGN.md 94)
+            first = pieces[idx[0] - 1]
+            if len(parts) > 1 and first.endswith(":") and len(first.split()) <= 4:
+                out.append(_piece_md(parts[0]))
+                parts = parts[1:]
+            mark = (lambda n: "- ") if kind == "bullets" else (lambda n: f"{n}. ")
+            out.append("\n".join(f"{mark(n)}{_piece_md(x)}" for n, x in enumerate(parts, 1)))
         else:
             # kept together: joined as they were in the card - "; " stays "; "
             said = ""
             for k, i in enumerate(idx):
                 starts = k == 0 or joins[idx[k - 1] - 1] == "\n"   # at the start of a line
-                said += _piece_md(pieces[i - 1]) if starts else pieces[i - 1]
+                said += _piece_md(shown[i - 1]) if starts else shown[i - 1]
                 if k < len(idx) - 1:
                     said += joins[i - 1].replace("\n", " ") if joins[i - 1] != "\n" else "  \n"
             out.append(said)
@@ -1839,3 +1896,87 @@ def answer_table(model, answer: str) -> dict:
     if lost:
         table += "\n\nAlso from: " + " ".join(c if c.startswith("(") else "[[" + c + "]]" for c in lost)
     return {"table": table, "rows": len(rows), "blanked": blanked, "note": ""}
+
+
+SUMMARY_SYSTEM = """You summarise an answer in a few short sentences.
+
+- Use only what the answer says, in its own words. Add nothing, work nothing
+  out, and do not total, count or average anything.
+- 2 to 5 short sentences; or, when the answer is a list, up to 5 points, each
+  on its own line starting "- ". Keep the main points; leave out examples,
+  asides and repetition.
+- Keep each citation exactly as written - [[...]] or (p. 12) - after the
+  point it supports.
+- Plain text: no headings, no tables, no bold. Reply with the summary only."""
+
+SUMMARY_CHARS = 8000        # of each part the model reads
+SUMMARY_SECONDS = 60.0      # one reply; past this it is hung up (CLAUDE.md rule 5)
+SUMMARY_FROM = 400          # a part shorter than this is kept as it is
+SUMMARY_WORDS_KEPT = 0.6    # share of a sentence's words the answer must have
+NOT_SUMMARISED = "Couldn't summarise this time - try again."
+ALREADY_SHORT = "This answer is already short."
+_SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z\[(\"'])|\n+")
+
+
+def _summary_part(model, text: str) -> tuple[str, int]:
+    """One part of an answer summarised: (summary, sentences dropped). A
+    sentence that brings in a number, or mostly words, the part never said is
+    dropped; a citation the part did not make is taken out (DESIGN.md 87)."""
+    cites = set(CITE.findall(text))
+    pages = {" ".join(p.split()) for p in PAGE_CITE.findall(text)}
+    plain = PAGE_CITE.sub(" ", CITE.sub(" ", text))
+    numbers, words = _numbers(plain), {_stem(w) for w in _WORD.findall(plain)}
+    reply = model.chat([{"role": "system", "content": SUMMARY_SYSTEM},
+                        {"role": "user", "content": f"ANSWER\n{text[:SUMMARY_CHARS]}"}],
+                       max_tokens=800, think=False, temperature=0.2, timeout=SUMMARY_SECONDS)["text"]
+    reply = NEXT_LINE.sub("", BEYOND_MARK.sub("", reply or "")).replace("**", "").strip()
+    lines, dropped = [], 0
+    for line in reply.splitlines():
+        point = re.match(r"^\s*(?:[-*•]|\d+[.)])\s+", line)
+        body = line[point.end():] if point else line.strip()
+        # a heading of its own ("Summary:") is not a point of the answer
+        if not body.strip() or body.lstrip().startswith("#") or re.fullmatch(r"\s*summary:?\s*", body, re.I):
+            continue
+        kept = []
+        for s in _SENTENCE.split(body):
+            s = CITE.sub(lambda m: m.group(0) if m.group(1) in cites else "", s)
+            s = PAGE_CITE.sub(lambda m: m.group(0) if " ".join(m.group(0).split()) in pages else "", s)
+            s = re.sub(r"\s+([.,;:!?])", r"\1", " ".join(s.split()))
+            if not PAGE_CITE.sub("", CITE.sub("", s)).strip():
+                if s and kept:          # "... best. [[id]]": the citation stays with it
+                    kept[-1] += " " + s
+                continue
+            if _cell_holds(s, numbers, words):
+                kept.append(s)
+            else:
+                dropped += 1
+        if kept:
+            lines.append(("- " if point else "") + " ".join(kept))
+    return "\n".join(lines), dropped
+
+
+def answer_summary(model, answer: str) -> dict:
+    """An answer's own words summarised, each part apart - what the board
+    says, and what is beyond it - so the two stay told apart: {"board",
+    "beyond", "dropped", "note"}. A part too short to summarise comes back as
+    it is; "note" says why when nothing could be made. Writes nothing."""
+    text = NEXT_LINE.sub("", BEYOND_MARK.sub(BEYOND, answer or "")).strip()
+    at = text.find(BEYOND)
+    parts = {"board": (text[:at] if at >= 0 else text).strip(),
+             "beyond": text[at + len(BEYOND):].strip() if at >= 0 else ""}
+    if all(len(p) < SUMMARY_FROM for p in parts.values()):
+        return {"board": "", "beyond": "", "dropped": 0, "note": ALREADY_SHORT}
+    got, dropped = {}, 0
+    for name, part in parts.items():
+        if len(part) < SUMMARY_FROM:
+            got[name] = part
+            continue
+        try:
+            got[name], lost = _summary_part(model, part)
+        except Exception as exc:
+            log.warning("an answer could not be summarised: %s", exc)
+            return {"board": "", "beyond": "", "dropped": 0, "note": NOT_SUMMARISED}
+        dropped += lost
+        if not got[name]:
+            return {"board": "", "beyond": "", "dropped": dropped, "note": NOT_SUMMARISED}
+    return {"board": got["board"], "beyond": got["beyond"], "dropped": dropped, "note": ""}

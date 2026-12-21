@@ -2,51 +2,39 @@
 
 Only what is left, in the order we plan to take it. Each item says what was
 asked, what was decided, and what done looks like.
-Last updated 2026-11-21 - A and B done (DESIGN.md §70-71), card AI added
+Last updated 2026-12-21 - A and B done (DESIGN.md §70-71), card AI added
 (§72), Node.js in the installers and AGENTS.md (§74), card AI in a panel
 with a quiz as data, soft glass cards and Beautify (§75-79); all merged into
 main (PR #4); Explain more gives what it is asked for, with no "the cards
 do not cover it" line (§80-81); numbers in file answers - rows kept, a
 calculator and Double check (§82); the card AI panel moves (§83); card
-titles in plain words (§84); Make a table under an answer (§85); next: the
-rest of C.
+titles in plain words (§84); Make a table under an answer (§85); Explain
+more takes nothing from the board (§86); work moved from v2 to dev;
+Summarise beside Add to board, scrolling while it writes, no hover text in
+the chat (§87); a board answer citing no card says so (§88); Explain more
+understands, plans and answers, in a file's conversation too, and page
+lists are links (§89); tables with formulas keep their columns (§90);
+Add to board keeps a table the answer wrote (§91); C (answers) closed by
+the owner; a picture of the board holds every card when zoomed (§92);
+@ in a card's text names another card and links the two (§93);
+a card is written as it will look: TipTap
+editor, named colours, callouts and table looks (§94); Beautify adds that
+look with the words unchanged, for one card or a selection (§95);
+next: the rest of D.
 
 ---
 
-## C. Answers
-
-- **Board parts that say a little more than the card** (seen in §81). In
-  Explain more the part before the Beyond line sometimes dresses a card up
-  ("allows users to analyse real-time data", cited, where the card only
-  names the domains). Worth a look across ordinary answers too, before
-  deciding whether it needs anything.
-- **Tables: what Make a table leaves** (from §85). The button under an
-  answer is done, in place, with every cell checked against the answer.
-  Left: whether the board's answers may use a table on their own when asked
-  to compare (the system prompt still says "no tables"); try the button on
-  answers in a file conversation with the real model; a cell is checked word
-  by word, not as a fact, so words from two sentences can still be paired.
-- **Numbers in file answers: what Double check leaves** (from §82). Rows
-  kept, a calculator and a Double check button are done; on the test set
-  every wrong number was corrected. Left: run it on a real PDF the owner
-  has seen go wrong; check a scanned page's numbers against its figure
-  description; tables whose header cells are several words ("Nitrogen
-  (mg/kg)") fall back to a weaker row check; redo a sum when a number it
-  used was corrected; a calculator for the board's answers too.
-
 ## D. The board
 
-- **@ in card text to link another card.** Typing @ while writing a card
-  opens a picker of cards; choosing one puts a link in the text (opens that
-  card when clicked) and adds a link between the two cards - as ops.
-  To decide: whether the board link is always added or only offered.
-- **Export picture wrong when the board is zoomed** (`exportImage.ts`).
-  To confirm when we start: what exactly goes wrong (cut off, blurred,
-  shifted) and whether this is the export or something else.
-- **Lists in the card editor.** Bullet and numbered lists left the card bar's
-  Aa menu (DESIGN.md §71) to go into the editor; the editor does not have them
-  yet. Done looks like: a list button (or `- ` / `1. ` typed at a line start)
-  while editing a card, as an op like any edit.
+- **@ links: what is left** (from §93). Breaking a card into cards drops
+  its @ references (the break-down takes card marks out); a Find over the
+  board (ops.py's text index) still holds the raw id, not the other card's
+  title; not tried with the real model - check that answers about a card
+  with a reference cite that card, not the one it names.
+- **Card editor: what is left** (from §94-95). Pictures in a card's text;
+  a choice of font; the format row and the selection's AI menu by keyboard
+  alone; Beautify making a table from "Label: value" lines (only if the
+  words stay in reading order).
 - **A way to move a card out of its group.** "Move out of this group" lost its
   button with the card bar's "more" menu (§71); nothing else does it now.
   To decide: where it goes (dragging out, a key, or back on the bar).

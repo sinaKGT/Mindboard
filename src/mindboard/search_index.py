@@ -166,9 +166,58 @@ def card_notes(dd: DataDir) -> dict[str, str]:
     return {**PictureNotes.get(dd).notes, **FileNotes.get(dd).notes}
 
 
+CARD_REF = re.compile(r"\[\[([0-9A-Za-z]{26})\]\]")
+
+
+def named_cards(text: str, nodes: dict[str, dict]) -> str:
+    """A card's text with each card it names - [[id]], put there with @
+    (DESIGN.md 93) - read as that card's title in quotes. Search finds the
+    words, and the model does not take another card's id inside this card's
+    text for a citation of this card. A card no longer on the board leaves
+    nothing behind."""
+    def title(m: re.Match) -> str:
+        other = nodes.get(m.group(1))
+        if other is None:
+            return ""
+        return f"\"{(other.get('title') or 'Untitled').strip()}\""
+    return CARD_REF.sub(title, text)
+
+
+# The look a card's text can carry (DESIGN.md 94): colours and highlights by
+# name, underline, a table's look and cell colours, callouts. Search and the
+# model read the words, not the marks.
+_SPAN = re.compile(r"\[((?:[^\]\n]|\]\([^)\n]*\))+)\]\{(?:[ch]=[a-z]+ ?){1,2}\}")
+_UNDERLINE = re.compile(r"(?<![\w+])\+\+(?=\S)((?:[^+\n]|\+(?!\+))+?)(?<=\S)\+\+")
+_TABLE_LOOK = re.compile(r"^[ \t]*\{table=[a-z]+\}[ \t]*\n", re.M)
+_CELL_BG = re.compile(r"(\|[ \t]*)\{bg=[a-z]+\}[ \t]*")
+_CALLOUT = re.compile(r"^([ \t]*>[ \t]?)\[!(note|tip|warning|important|caution)\][ \t]*$", re.M | re.I)
+
+
+def plain_look(text: str) -> str:
+    """A card's text without its look: "[words]{c=pink}" reads "words",
+    "> [!tip]" reads "> Tip:"; the words and their order are unchanged."""
+    for _ in range(3):                     # a colour around a colour
+        new = _SPAN.sub(r"\1", text)
+        if new == text:
+            break
+        text = new
+    text = _UNDERLINE.sub(r"\1", text)
+    text = _TABLE_LOOK.sub("", text)
+    text = _CELL_BG.sub(r"\1", text)
+    return _CALLOUT.sub(lambda m: f"{m.group(1)}{m.group(2).capitalize()}:", text)
+
+
+def card_words(text: str, nodes: dict[str, dict]) -> str:
+    """What a card's text says, for search and the model: its look taken
+    off (DESIGN.md 94), the cards it names by title (DESIGN.md 93)."""
+    return named_cards(plain_look(text), nodes)
+
+
 def card_fields(node: dict, nodes: dict[str, dict],
                 notes: Optional[dict[str, str]] = None) -> dict[str, str]:
-    c = node.get("content") or {}
+    c = dict(node.get("content") or {})
+    if c.get("text"):
+        c["text"] = card_words(str(c["text"]), nodes)
     trail, cur = [], nodes.get(node.get("parent") or "")
     while cur:
         trail.insert(0, cur.get("title") or "")
