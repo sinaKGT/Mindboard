@@ -4,7 +4,7 @@ import {
   type Edge, type Node, type NodeChange,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import {
   addConnected, addFile, addTextNode, addUrl, autoLayout, buildClip, clipText, connect,
@@ -978,6 +978,14 @@ function CanvasInner() {
   )
 }
 
+const CardSheet = lazy(() => import('./CardEditor').then((m) => ({ default: m.CardSheet })))
+
+/** a card written wide, over the board (DESIGN.md 94); loaded when first opened */
+function WideCard() {
+  const open = useUI((s) => !!s.wideId)
+  return open ? <Suspense fallback={null}><CardSheet /></Suspense> : null
+}
+
 export function Canvas() {
   return (
     <ReactFlowProvider>
@@ -985,6 +993,7 @@ export function Canvas() {
       {/* outside the stage on purpose: pointer, double-click and drop events
           on the viewer must never bubble into the canvas's own handlers */}
       <Viewer />
+      <WideCard />
     </ReactFlowProvider>
   )
 }

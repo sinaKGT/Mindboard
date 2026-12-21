@@ -798,6 +798,42 @@ def test_beautify_only_organises_the_cards_own_words():
     assert ask._words(" ".join(ask.beautify_pieces(long))) == ask._words(long)
 
 
+def test_beautify_adds_a_restrained_look_to_the_same_words():
+    """DESIGN.md 94: headings in the card's own colour, a callout only where a
+    piece itself begins Note/Tip/Warning, at most three exact phrases
+    highlighted; a card with a table, quote or code is left as it is."""
+    import json as js
+    from mindboard.search_index import plain_look
+    text = "Visit\nHost: Nigel, Chair of ALBUM\nWhen: Thursday 10:30\nNote: bring the badges"
+    plan = {"blocks": [{"kind": "heading", "pieces": [1]}, {"kind": "text", "pieces": [2, 3]},
+                       {"kind": "callout", "pieces": [4]}],
+            "marks": [{"piece": 3, "words": "Thursday 10:30"}, {"piece": 2, "words": "not there"},
+                      {"piece": 2, "words": "Chair of [x]"}]}
+    got = ask.beautify(DraftModel(js.dumps(plan)), "T", text, colour="#f5a3cb")
+    assert got["changed"]
+    assert got["text"] == ("### [Visit]{c=pink}\n\n**Host:** Nigel, Chair of ALBUM  \n"
+                           "**When:** [Thursday 10:30]{h=yellow}\n\n> [!note]\n> **Note:** bring the badges")
+    assert ask._words(plain_look(got["text"].replace("> [!note]\n", ""))) == ask._words(text), "the same words"
+    # no colour of its own: a plain heading; a "callout" the words do not name: text
+    plain = ask.beautify(DraftModel(js.dumps({"blocks": [{"kind": "heading", "pieces": [1]},
+        {"kind": "callout", "pieces": [2, 3, 4]}]})), "T", text)
+    assert plain["text"].startswith("### Visit\n\n**Host:**") and "[!" not in plain["text"]
+    # at most three highlights
+    many = {"blocks": [{"kind": "bullets", "pieces": [1, 2, 3, 4]}],
+            "marks": [{"piece": i, "words": w} for i, w in [(1, "Visit"), (2, "Nigel"), (3, "Thursday"), (4, "badges")]]}
+    assert ask.beautify(DraftModel(js.dumps(many)), "T", text)["text"].count("{h=yellow}") == 3
+    # laid out already: left alone, and said
+    for laid in ["| a | b |\n| --- | --- |\n| 1 | 2 |", "> [!tip]\n> x", "```\ncode\n```"]:
+        assert ask.beautify(DraftModel(js.dumps(plan)), "T", laid) == {"text": laid, "changed": False,
+                                                                       "why": "laid out already"}
+    # a label alone leads its list rather than being its first item
+    steps = "Steps: meet; tour; lunch"
+    led = ask.beautify(DraftModel(js.dumps({"blocks": [{"kind": "numbered", "pieces": [1, 2, 3, 4]}]})), "T", steps)
+    assert led["text"] == "**Steps:**\n\n1. meet\n2. tour\n3. lunch"
+    assert ask.nearest_named("#f5a3cb") == "pink" and ask.nearest_named("#6ea8fe") == "blue"
+    assert ask.nearest_named("#8a8f98") is None and ask.nearest_named("red") is None
+
+
 def test_beautify_route_writes_nothing(client, board, cards):
     h = {"X-Mindboard-Token": TOKEN}
     before = client.get(f"/api/boards/{board['id']}/graph", headers=h).json()
@@ -1348,3 +1384,23 @@ def test_a_board_answer_that_cites_no_card_says_so():
     own = ask.Context([], "", mode="own")
     done = [e for e in ask.answer_events(Plain(), own, "what is rag fusion?", []) if e["event"] == "done"][0]
     assert done["uncited"] is False, "Board off cites nothing by design"
+
+
+def test_a_cards_look_is_not_read_as_words():
+    """Colours, highlights, underline, table looks, cell colours and callouts
+    (DESIGN.md 94) are marks of the card's look: the model and search read the
+    words in their order, and a callout's kind as a word."""
+    from mindboard.search_index import card_fields, plain_look
+    text = ("**Host:** Nigel, [Chair of ALBUM]{c=pink}, [Thursday]{h=yellow} and "
+            "[[a link](https://x.org)]{c=blue h=green}; ++under++ but C++ and C++\n\n"
+            "{table=striped}\n| Who | Status |\n| --- | --- |\n| David | {bg=green} confirmed |\n\n"
+            "> [!tip]\n> Arrive early")
+    plain = plain_look(text)
+    assert "**Host:** Nigel, Chair of ALBUM, Thursday and [a link](https://x.org); under but C++ and C++" in plain
+    assert "{table" not in plain and "{bg" not in plain and "| David | confirmed |" in plain
+    assert "> Tip:\n> Arrive early" in plain
+    a = ulid()
+    nodes = {a: {"id": a, "type": "text", "title": "Visit", "parent": None, "content": {"text": text}}}
+    assert "{c=" not in ask.card_text(nodes[a], nodes)
+    assert "Chair of ALBUM" in card_fields(nodes[a], nodes)["body"]
+    assert plain_look("Just words.") == "Just words."

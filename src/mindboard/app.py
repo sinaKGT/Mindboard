@@ -381,7 +381,8 @@ def create_app(dd: DataDir, token: str, dev: bool = False) -> FastAPI:
         if not take_turn(model, SHORT_WAIT):
             raise HTTPException(409, "still answering the last question - try again in a moment")
         try:
-            return beautify(model, str(body.get("title") or "")[:300], str(body.get("text") or "")[:20000])
+            return beautify(model, str(body.get("title") or "")[:300], str(body.get("text") or "")[:20000],
+                            colour=str(body.get("colour") or "")[:20] or None)
         finally:
             model._asking.release()
 

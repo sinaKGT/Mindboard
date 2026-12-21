@@ -255,8 +255,8 @@ const apiMore = {
     req<{ cards: { title: string; text: string }[]; note: string }>(
       `/boards/${boardId}/cards/${id}/break`, { method: 'POST' }),
   /** A card's text laid out as Markdown, the same words (DESIGN.md 78). */
-  beautify: (boardId: string, body: { title: string; text: string }) =>
-    req<{ text: string; changed: boolean }>(`/boards/${boardId}/beautify`,
+  beautify: (boardId: string, body: { title: string; text: string; colour?: string }) =>
+    req<{ text: string; changed: boolean; why?: string }>(`/boards/${boardId}/beautify`,
       { method: 'POST', body: JSON.stringify(body) }),
   /** One quiz question about these cards, as data (DESIGN.md 77). */
   quizCard: (boardId: string, ids: string[], asked: string[]) =>

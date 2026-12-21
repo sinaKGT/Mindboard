@@ -4701,3 +4701,126 @@ raw id; not tried with the real model - the prompt did not change, only what
 a card's text says.
 
 362 tests.
+
+
+## 94. A card is written as it will look: colours, callouts and tables (2026-12-21)
+
+The owner wanted to write a card "the way I want": a full text editor in
+each card, colours, and tables with a style - and one click that makes the
+whole card look good (§95). Until now a card was plain Markdown typed in a
+textarea and drawn by Prose only once editing stopped (§69).
+
+Decided with the owner, question by question:
+
+- **What you see is what you edit.** Double-click a card and it stays drawn
+  as it is, now editable: TipTap 3 (MIT, works offline) in place of the
+  textarea. It is loaded only when a card is first edited, as its own chunk
+  (`CardEditor-*.js`, 488 kB), so opening a board costs nothing more.
+- **Markdown stays underneath.** A card's `content.text` is still Markdown,
+  so search, the model, export, backups and old cards need no change.
+  `cardDoc.ts` turns Markdown into the editor's document and back; Prose
+  draws the same Markdown when not editing. What Markdown cannot say is
+  written in small marks of our own:
+  - `[words]{c=pink h=yellow}` - text colour and highlight;
+  - `++words++` - underline;
+  - `> [!note]`, `> [!tip]`, `> [!warning]` - a callout (GitHub's
+    `[!important]` and `[!caution]` are read as note and warning);
+  - `{table=striped}` (or `boxed`, `plain`) on the line above a table -
+    its look; `header` is the default and is not written;
+  - `{bg=green} ` at the start of a cell - its colour; a column's alignment
+    is the separator row's colons, as in GitHub Markdown.
+- **Named colours, not any colour.** Red, orange, yellow, green, blue,
+  purple, pink and grey, each defined per theme (`--mbc-*` in
+  `styles.css`), so a pink word stays readable on Dusk and on Daylight. The
+  card's own background keeps any colour (§71). A table's header takes the
+  card's colour.
+- **The format row.** Above the card while it is edited: heading (1-3),
+  bold, italic, underline, colour and highlight, bullets, tasks, a table
+  (with its own menu when the caret is in one: look, column alignment, cell
+  colour, add and remove rows and columns, header row on or off), "More"
+  (numbers, quote, callouts, code, divider, formula, strike, link) and Open
+  wide. Typing `/` at a line's start offers the same tools; `@` still names
+  a card (§93), now as a chip in the editor too. Open wide shows the card in
+  a large sheet over the board; Esc or a click outside saves and closes.
+- **Pasting.** Formatting pasted from a web page or Word is kept where a
+  card can hold it; colours go to the nearest named colour (by hue; greys,
+  near-black and near-white are dropped). Ctrl+Shift+V pastes plain text. A
+  bare link pasted into an empty card still makes it a link card.
+- **Saving** is as before: one `node.update` op 1.5 s after the last key,
+  on leaving the card, on Esc or Ctrl+Enter - and an `edge.create` in the
+  same op batch for each card newly named with `@`.
+- **What search and the model read.** `plain_look` (`search_index.py`)
+  takes the colour marks, `++`, the table-look line and cell colours out of
+  the text before it is indexed or put in a prompt (`card_words`), and a
+  callout reads as "Tip:" - the model sees the words, not the look.
+
+The round trip is pinned down by 37 unit tests in `web/src/cardDoc.test.ts`
+(vitest 2 - vitest 3 wants Vite 6): every kind of block and mark, nested
+lists, a numbered list starting at 3, `C++` left alone, alignment, a cell
+with `|` in it. Checked in the browser on a test board: a card with pink
+words, a highlight, a striped table with a green cell, a note callout and an
+`@` chip looks the same while drawn and while edited; `/ca` offered the
+three callouts; colouring a selection and pressing Esc stored only the
+changed line; Open wide on Dusk; the table menu's Striped wrote
+`{table=striped}` above the table.
+
+Tried and dropped: a separate rich-text format (HTML or the editor's JSON)
+stored beside the Markdown - two sources of truth, and every reader of
+cards would need to change. Table looks were first drawn on every Prose
+table; they now apply only in cards and the editor, so answer tables in the
+chat look as before.
+
+Not done: pictures in a card's text; a choice of font; tables inside a list
+item; the selection bar's AI menu and the format row are not reachable by
+keyboard alone.
+
+364 tests.
+
+
+## 95. Beautify gives a card the new look, its words unchanged (2026-12-21)
+
+The owner wanted every card made to look good "by the agent in one click".
+Beautify (§78-79) only grouped the card's own pieces into lists, headings
+and paragraphs; the model never writes a word. It now also adds, sparingly,
+the look §94 made possible - and the words still cannot change.
+
+- **What it may add.** A heading in the card's own colour (its colour drawn
+  to the nearest named colour, `nearest_named`; a card with no colour or a
+  grey one gets a plain heading). A callout - only where a piece itself
+  begins "Note", "Tip", "Warning", "Important" or "Caution"; asked for
+  anywhere else, the pieces stay a paragraph. At most three highlighted
+  phrases, each one the model copies exactly from one piece (one to six
+  words, not inside a link, a colour or bold); one it did not copy exactly
+  is dropped, not fixed. A lone label such as "Steps:" now leads its list
+  in bold instead of being the list's first item - the real model put it
+  in the list.
+- **What it leaves alone.** A card that already has a table, a quote or
+  callout, or code: it was laid out by hand, and Beautify says so ("It has a
+  table, a quote or code already") rather than undo it. No tables are made
+  from text - the agreed rule was tables only where the words stay in
+  reading order, and the plan of pieces cannot promise that yet.
+- **One click.** In the format row, a sparkle: the card is laid out in
+  place, with Keep and Undo beside it. In the card's AI menu, as before,
+  with a preview and Apply. For several cards, "Beautify these" in the
+  selection's AI menu: one card after another (the model has one question
+  slot), all shown before anything changes, and Apply to all is one
+  `store.run` - one Ctrl+Z takes back every card. At most 20 cards a run.
+
+With the real model (Qwen3.5, warm): a six-line visit card came back with
+its heading in pink, "22 October 2026" and "visitor badges" highlighted,
+Visitors as bullets, Steps as numbers and the Note as a note box, in 3.4-
+13.8 s; a four-sentence paragraph on analogy got one tip callout and two
+highlights and stayed a paragraph, in 2.3 s. Every run kept the words, in
+order. In the browser: the sparkle laid the card out in place and Undo put
+it back exactly; on three selected cards, one was laid out and two were
+left ("read well as they are" - one had a table); Apply to all and Ctrl+Z.
+
+Found on the way: the selection's AI menu, where it dropped over the
+selected cards, was drawn under them and under xyflow's selection box, so
+its buttons could not be clicked. While it is open it now stands above
+them.
+
+Not done: tables from "Label: value" lines; Beautify for a whole board.
+
+364 tests.
+

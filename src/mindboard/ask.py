@@ -19,7 +19,7 @@ from typing import Any, Iterator, Optional
 
 from . import retrieve
 from .assets import resolve
-from .search_index import BoardIndex, FileNotes, PictureNotes, card_notes, file_of, named_cards
+from .search_index import BoardIndex, FileNotes, PictureNotes, card_notes, card_words, file_of
 from .ops import read_graph
 from .paths import DataDir
 
@@ -461,7 +461,7 @@ def card_text(node: dict, nodes: dict[str, dict]) -> str:
     place = _where(node, nodes)
     head = f"[{node['id']}] ({kind}{f', in {place}' if place else ''}) {node.get('title') or 'Untitled'}"
     lines = []
-    note = named_cards(str(c.get("text") or c.get("summary") or ""), nodes).strip()
+    note = card_words(str(c.get("text") or c.get("summary") or ""), nodes).strip()
     if node["type"] == "link":
         lines += [f"address: {c['url']}"] if c.get("url") else []
         lines += [f"page says: {c['excerpt']}"] if c.get("excerpt") else []
@@ -1139,14 +1139,18 @@ The card's text is given as numbered PIECES, in order. You do not write any
 text - you only say how to group the pieces, so not one word changes.
 
 Reply with JSON only, no other text:
-{"blocks": [{"kind": "...", "pieces": [1, 2]}]}
+{"blocks": [{"kind": "...", "pieces": [1, 2]}], "marks": [{"piece": 3, "words": "..."}]}
 
 - kind: "heading" (one short piece that names the part after it), "bullets"
-  (separate items, as a list), "numbered" (steps or ranks, in order) or
-  "text" (sentences that belong together, as a paragraph).
+  (separate items, as a list), "numbered" (steps or ranks, in order),
+  "callout" (pieces that begin with Note, Tip, Warning or Important, as a
+  box) or "text" (sentences that belong together, as a paragraph).
 - Use every piece exactly once, in the order given (1, 2, 3 ...).
 - Lists for items, a paragraph for flowing sentences; a heading only when
-  the text has clear parts. If it is fine as it is, one "text" block."""
+  the text has clear parts. If it is fine as it is, one "text" block.
+- marks: at most 3 short phrases worth a highlight - a key date, number,
+  name or term the card is about - each copied exactly from one piece.
+  [] when nothing stands out. Be sparing."""
 
 BEAUTIFY_CHARS = 6000
 BEAUTIFY_PIECES = 80
@@ -1220,14 +1224,62 @@ def _piece_md(piece: str) -> str:
     return piece
 
 
-def beautify(model, title: str, text: str) -> dict:
+# DESIGN.md 94: the colour names a card's colour is drawn nearest to
+_HUES = ((15, "red"), (40, "orange"), (70, "yellow"), (170, "green"),
+         (250, "blue"), (290, "purple"), (345, "pink"), (360, "red"))
+CALLOUT_START = re.compile(r"^\W*(note|tip|warning|important|caution)\b", re.I)
+MARK_MAX = 3
+# a table, a quote or callout, or code: Beautify leaves such a card as it is
+LAID_BLOCK = re.compile(r"^\s*(\||>|```|\{table=)", re.M)
+
+
+def nearest_named(colour: Optional[str]) -> Optional[str]:
+    """A card's colour ("#f5a3cb") as the nearest named colour, or None for
+    no colour, a grey or one not written as #rrggbb."""
+    m = re.fullmatch(r"#?([0-9a-fA-F]{6})", (colour or "").strip())
+    if not m:
+        return None
+    r, g, b = (int(m.group(1)[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    hi, lo = max(r, g, b), min(r, g, b)
+    light = (hi + lo) / 2
+    sat = 0 if hi == lo else (hi - lo) / (1 - abs(2 * light - 1))
+    if sat < 0.25 or light < 0.12 or light > 0.94:
+        return None
+    d = hi - lo
+    hue = ((g - b) / d) % 6 if hi == r else (b - r) / d + 2 if hi == g else (r - g) / d + 4
+    hue = (hue * 60 + 360) % 360
+    return next(name for top, name in _HUES if hue < top)
+
+
+def _highlight(piece: str, words: str) -> Optional[str]:
+    """`piece` with its first `words` highlighted - only an exact phrase of
+    one to six words, clear of any mark already in the piece."""
+    words = words.strip()
+    if not words or len(words) > 60 or len(words.split()) > 6 or re.search(r"[\[\]{}*_`|]", words):
+        return None
+    at = piece.find(words)
+    if at < 0:
+        return None
+    before, after = piece[:at], piece[at + len(words):]
+    if before.count("[") > before.count("]") or before.count("**") % 2:
+        return None                         # inside a link, a colour or bold
+    return f"{before}[{words}]{{h=yellow}}{after}"
+
+
+def beautify(model, title: str, text: str, colour: Optional[str] = None) -> dict:
     """The card's text organised - lists, numbered steps, short headings,
     bold labels - from its own pieces, so no word is changed, added or
-    lost: the model only groups them (DESIGN.md 79). {"text", "changed"};
-    as it was when the plan cannot be used. Writes nothing."""
+    lost: the model only groups them (DESIGN.md 79). With the look a card
+    can now carry (DESIGN.md 94): headings in the card's own colour, a
+    callout where a piece begins "Note", "Tip" or "Warning", and at most
+    three key phrases highlighted - all on the card's words, none changed.
+    {"text", "changed"[, "why"]}; as it was when the plan cannot be used.
+    Writes nothing."""
     text = text or ""
     if not text.strip():
         return {"text": text, "changed": False}
+    if LAID_BLOCK.search(text):
+        return {"text": text, "changed": False, "why": "laid out already"}
     head, rest = text[:BEAUTIFY_CHARS], text[BEAUTIFY_CHARS:]
     pieces, joins = _cut(head)
     # the pieces hold exactly the card's words, in order - else leave it be
@@ -1244,6 +1296,24 @@ def beautify(model, title: str, text: str) -> dict:
     blocks = got.get("blocks") if isinstance(got, dict) else None
     if not isinstance(blocks, list):
         return {"text": text, "changed": False}
+    # key phrases, highlighted in their pieces - a wrong one is dropped
+    marks = got.get("marks") if isinstance(got.get("marks"), list) else []
+    shown = list(pieces)
+    lit = 0
+    for mk in marks:
+        if lit >= MARK_MAX or not isinstance(mk, dict):
+            continue
+        try:
+            n = int(mk.get("piece"))
+        except (TypeError, ValueError):
+            continue
+        if not 1 <= n <= len(pieces) or shown[n - 1] != pieces[n - 1]:
+            continue
+        got_piece = _highlight(pieces[n - 1], str(mk.get("words") or ""))
+        if got_piece:
+            shown[n - 1] = got_piece
+            lit += 1
+    accent = nearest_named(colour)
     used: list[int] = []
     out: list[str] = []
     for blk in blocks:
@@ -1254,30 +1324,45 @@ def beautify(model, title: str, text: str) -> dict:
             idx = [int(i) for i in (blk.get("pieces") or [])]
         except (TypeError, ValueError):
             return {"text": text, "changed": False}
-        if not idx or kind not in ("heading", "bullets", "numbered", "text"):
+        if not idx or kind not in ("heading", "bullets", "numbered", "callout", "text"):
             return {"text": text, "changed": False}
         used += idx
-        parts = [pieces[i - 1] for i in idx if 1 <= i <= len(pieces)]
-        if len(parts) != len(idx):
+        if not all(1 <= i <= len(pieces) for i in idx):
             return {"text": text, "changed": False}
+        parts = [shown[i - 1] for i in idx]
+        # a callout only where the card's own words say what it is
+        callout = CALLOUT_START.match(pieces[idx[0] - 1]) if kind == "callout" else None
+        if kind == "callout" and not callout:
+            kind = "text"
         if kind == "heading":
-            joined = " ".join(parts)
+            joined = " ".join(pieces[i - 1] for i in idx)
             # a heading names a part: short, and not a "Label: value" line - a
             # whole "Role: Control room, ..." line came back as a heading
             if joined.endswith(":") or LABEL.match(joined) or len(joined.split()) > 8:
-                out.append(_piece_md(joined))
+                out.append(_piece_md(" ".join(parts)))
+            elif accent and not re.search(r"[\[\]{}]", joined):
+                out.append(f"### [{joined}]{{c={accent}}}")
             else:
                 out.append("### " + joined)
-        elif kind == "bullets":
-            out.append("\n".join(f"- {_piece_md(x)}" for x in parts))
-        elif kind == "numbered":
-            out.append("\n".join(f"{n}. {_piece_md(x)}" for n, x in enumerate(parts, 1)))
+        elif kind == "callout":
+            word = callout.group(1).lower()
+            box = {"important": "note", "caution": "warning"}.get(word, word)
+            out.append(f"> [!{box}]\n" + "\n".join(f"> {_piece_md(x)}" for x in parts))
+        elif kind in ("bullets", "numbered"):
+            # a label alone ("Steps:") leads its list, not its first item -
+            # the real model put it in the list (DESIGN.md 94)
+            first = pieces[idx[0] - 1]
+            if len(parts) > 1 and first.endswith(":") and len(first.split()) <= 4:
+                out.append(_piece_md(parts[0]))
+                parts = parts[1:]
+            mark = (lambda n: "- ") if kind == "bullets" else (lambda n: f"{n}. ")
+            out.append("\n".join(f"{mark(n)}{_piece_md(x)}" for n, x in enumerate(parts, 1)))
         else:
             # kept together: joined as they were in the card - "; " stays "; "
             said = ""
             for k, i in enumerate(idx):
                 starts = k == 0 or joins[idx[k - 1] - 1] == "\n"   # at the start of a line
-                said += _piece_md(pieces[i - 1]) if starts else pieces[i - 1]
+                said += _piece_md(shown[i - 1]) if starts else shown[i - 1]
                 if k < len(idx) - 1:
                     said += joins[i - 1].replace("\n", " ") if joins[i - 1] != "\n" else "  \n"
             out.append(said)

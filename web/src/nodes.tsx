@@ -1,5 +1,5 @@
 import { Handle, NodeResizer, NodeToolbar, Position, useStore as useFlow, type NodeProps } from '@xyflow/react'
-import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createContext, lazy, memo, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { create } from 'zustand'
 
@@ -12,7 +12,7 @@ import { Icon } from './icons'
 import { GraphMini, toMini, type MiniEdge } from './Mini'
 import { useStore } from './store'
 import {
-  atQuery, continueList, freeLabel, fromWriting, namedCards, plainTitle, toWriting, URL_ONLY,
+  namedCards, plainTitle, URL_ONLY,
 } from './text'
 import { Prose } from './Prose'
 import { withMath } from './Math'
@@ -33,13 +33,13 @@ const TYPE_VAR: Record<string, string> = {
  *  The canvas uses the same number - keep them in step. */
 export const CLICK_SLOP = 6
 
-const accentOf = (n: MNode) =>
+export const accentOf = (n: MNode) =>
   // a link to a video is a video, and reads better in the video colour
   n.style.color || (n.type === 'link' && n.content.embed ? TYPE_VAR.video : TYPE_VAR[n.type])
-const sizeOf = (n: MNode) => n.style.fontSize ?? 13
+export const sizeOf = (n: MNode) => n.style.fontSize ?? 13
 
 /** Meta-nodes used to keep their description under `summary`; read both. */
-const bodyText = (n: MNode): string => n.content.text ?? n.content.summary ?? ''
+export const bodyText = (n: MNode): string => n.content.text ?? n.content.summary ?? ''
 
 /** A port is both a drag handle and a button.
  *
@@ -76,20 +76,9 @@ function Ports({ nodeId }: { nodeId: string }) {
 
 // --------------------------------------------------------------- editing -- //
 
-function useAutoHeight(value: string, enabled: boolean) {
-  const ref = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => {
-    const el = ref.current
-    if (!el || !enabled) return
-    el.style.height = '0px'
-    el.style.height = `${el.scrollHeight}px`
-  }, [value, enabled])
-  return ref
-}
-
 /** The cards an @ offers (DESIGN.md 93): titles holding the words typed,
  *  those starting with them first, then this level's before the rest. */
-function cardChoices(self: MNode, query: string): MNode[] {
+export function cardChoices(self: MNode, query: string): MNode[] {
   const q = query.trim().toLowerCase()
   const level = self.parent ?? null
   return Object.values(useStore.getState().nodes)
@@ -106,7 +95,7 @@ function cardChoices(self: MNode, query: string): MNode[] {
 }
 
 /** a card in the @ list: its title, or its first words when it has none */
-function choiceLabel(n: MNode): string {
+export function choiceLabel(n: MNode): string {
   const t = plainTitle(n.title)
   if (t) return t
   const first = bodyText(n).split('\n').find((l) => l.trim())?.trim() ?? ''
@@ -114,11 +103,39 @@ function choiceLabel(n: MNode): string {
 }
 
 /** where a card in the @ list sits, when it is not on this level */
-function placeOf(n: MNode, self: MNode): string {
+export function placeOf(n: MNode, self: MNode): string {
   if ((n.parent ?? null) === (self.parent ?? null)) return ''
   if (!n.parent) return 'Top level'
   return plainTitle(useStore.getState().nodes[n.parent]?.title ?? '') || 'Group'
 }
+
+/** Keep a card's new title and text as one op (DESIGN.md 93, 94): a card newly
+ *  named with @ is linked on the board too, in the same change, unless the
+ *  two are linked already; a text card whose whole body is a link becomes the
+ *  link. Returns false when it went to become a link. */
+export function saveCard(node: MNode, title: string, kept: string): boolean {
+  if (node.type === 'text' && URL_ONLY.test(kept.trim())) {
+    void linkifyNode(node.id, kept.trim())
+    return false
+  }
+  if (title === node.title && kept === bodyText(node)) return true
+  // meta-nodes used to store this under `summary`; migrate on first edit
+  const { summary: _dropped, ...rest } = node.content as Record<string, unknown>
+  const ops: Op[] = [{ kind: 'node.update', id: node.id, patch: { title, content: { ...rest, text: kept } } }]
+  const s = useStore.getState()
+  const before = new Set(namedCards(bodyText(node)))
+  for (const other of namedCards(kept)) {
+    if (before.has(other) || other === node.id || !s.nodes[other]) continue
+    const linked = Object.values(s.edges).some((e) =>
+      (e.source === node.id && e.target === other) || (e.source === other && e.target === node.id))
+    if (!linked) ops.push({ kind: 'edge.create', edge: newEdge(node.id, other) })
+  }
+  s.run(ops)
+  return true
+}
+
+/** the card editor, loaded the first time a card is edited (DESIGN.md 94) */
+const CardEditor = lazy(() => import('./CardEditor'))
 
 /** The editable title + body every node type shares, so an image or a video
  *  carries a thought the same way a text node does. */
@@ -126,191 +143,17 @@ function NodeText({ node, placeholder = 'Untitled', bodyPlaceholder = 'Add a not
   node: MNode; placeholder?: string; bodyPlaceholder?: string
 }) {
   const editing = useUI((s) => s.editingId === node.id)
-  const setUI = useUI((s) => s.set)
-  const [title, setTitle] = useState(node.title)
-  /** what each @[label] in the text stands for (DESIGN.md 93) */
-  const labels = useRef(new Map<string, string>())
-  const writing = () => {
-    const w = toWriting(bodyText(node), (id) => useStore.getState().nodes[id]?.title)
-    labels.current = w.labels
-    return w.text
-  }
-  // the body as it is written: a card it names reads @[Title], not [[id]]
-  const [text, setText] = useState<string>(writing)
-  /** the @ being typed, and which card in the list is lit */
-  const [pick, setPick] = useState<{ start: number; query: string; at: number } | null>(null)
-  const area = useAutoHeight(text, editing)
-  const titleRef = useRef<HTMLInputElement>(null)
-  const idle = useRef<ReturnType<typeof setTimeout>>()
-  /** Once a node is on its way to becoming a link, this edit is over. Without
-   *  this the debounced auto-save fires after the conversion lands and writes
-   *  the raw address back over the link it just became. */
-  const converting = useRef(false)
-
-  useEffect(() => {
-    if (!editing) { setTitle(node.title); setText(writing()); setPick(null) }
-  }, [node.title, node.content.text, node.content.summary, editing])
-
-  useEffect(() => {
-    // the other cards' titles as they are now
-    if (editing) { converting.current = false; setText(writing()); titleRef.current?.focus() }
-  }, [editing])
-
-  const commit = () => {
-    clearTimeout(idle.current)
-    if (converting.current) return
-    const kept = fromWriting(text, labels.current)
-    // A text node whose whole body is a link is a link - fetch it rather than
-    // leaving the address sitting there as prose.
-    if (node.type === 'text' && URL_ONLY.test(kept.trim())) {
-      converting.current = true
-      void linkifyNode(node.id, kept.trim())
-      return
-    }
-    if (title !== node.title || kept !== bodyText(node)) {
-      // meta-nodes used to store this under `summary`; migrate on first edit
-      const { summary: _dropped, ...rest } = node.content as Record<string, unknown>
-      const ops: Op[] = [{ kind: 'node.update', id: node.id, patch: { title, content: { ...rest, text: kept } } }]
-      // a card newly named with @ is linked on the board too, in the same
-      // change, unless the two are linked already (DESIGN.md 93)
-      const s = useStore.getState()
-      const before = new Set(namedCards(bodyText(node)))
-      for (const other of namedCards(kept)) {
-        if (before.has(other) || other === node.id || !s.nodes[other]) continue
-        const linked = Object.values(s.edges).some((e) =>
-          (e.source === node.id && e.target === other) || (e.source === other && e.target === node.id))
-        if (!linked) ops.push({ kind: 'edge.create', edge: newEdge(node.id, other) })
-      }
-      s.run(ops)
-    }
-  }
-
-  // ------------------------------------------- naming a card with @ --
-  const choices = pick ? cardChoices(node, pick.query) : []
-  const showPick = !!pick && (choices.length > 0 || !/\s/.test(pick.query))
-  const looking = (el: HTMLTextAreaElement) => {
-    const q = atQuery(el.value, el.selectionStart ?? el.value.length)
-    setPick((was) => q ? { ...q, at: was && was.start === q.start && was.query === q.query ? was.at : 0 } : null)
-  }
-  const choose = (other: MNode) => {
-    const el = area.current
-    if (!el || !pick) return
-    const label = freeLabel(other.title, labels.current, other.id)
-    labels.current.set(label, other.id)
-    const caret = el.selectionStart ?? el.value.length
-    const after = el.value.slice(caret)
-    const mark = `@[${label}]` + (/^\s/.test(after) ? '' : ' ')
-    const value = el.value.slice(0, pick.start) + mark + after
-    // text and caret in place at once, as for lists below
-    el.value = value
-    el.setSelectionRange(pick.start + mark.length, pick.start + mark.length)
-    setText(value)
-    setPick(null)
-    touch()
-  }
-
-  /** Pasting a bare link into an empty node makes the link, not its address. */
-  const onPasteUrl = (e: React.ClipboardEvent) => {
-    if (node.type !== 'text' || node.title || bodyText(node)) return
-    const dropped = e.clipboardData.getData('text/plain').trim()
-    if (!URL_ONLY.test(dropped)) return
-    e.preventDefault()
-    clearTimeout(idle.current)
-    converting.current = true
-    setUI('editingId', null)
-    void linkifyNode(node.id, dropped)
-  }
-  const touch = () => { clearTimeout(idle.current); idle.current = setTimeout(commit, 1500) }
   const fs = sizeOf(node)
-
-  if (editing) {
-    return (
-      <div className="body">
-        <input ref={titleRef} className="title-input nodrag" value={title} placeholder={placeholder}
-          style={{ fontSize: fs + 1 }}
-          onPaste={onPasteUrl}
-          onChange={(e) => { setTitle(e.target.value); touch() }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') { e.preventDefault(); area.current?.focus() }
-            if (e.key === 'Escape') { commit(); setUI('editingId', null) }
-          }} />
-        <textarea ref={area} className="nodrag" value={text} rows={1} placeholder={bodyPlaceholder}
-          style={{ fontSize: fs }}
-          onPaste={onPasteUrl}
-          onChange={(e) => { setText(e.target.value); looking(e.target); touch() }}
-          onSelect={(e) => { if (pick) looking(e.currentTarget) }}
-          onKeyDown={(e) => {
-            if (showPick && pick) {
-              const n = choices.length
-              if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setPick(null); return }
-              if (n && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-                e.preventDefault()
-                setPick({ ...pick, at: (pick.at + (e.key === 'ArrowDown' ? 1 : n - 1)) % n })
-                return
-              }
-              if (n && (e.key === 'Enter' || e.key === 'Tab') && !e.metaKey && !e.ctrlKey) {
-                e.preventDefault(); choose(choices[Math.min(pick.at, n - 1)]); return
-              }
-            }
-            if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
-              e.preventDefault(); commit(); setUI('editingId', null)
-              return
-            }
-            if (e.key === 'Enter' && !e.shiftKey) {
-              // carry the list on to the next line, the way any editor does
-              const el = e.currentTarget
-              const next = continueList(el.value, el.selectionStart ?? el.value.length)
-              if (next) {
-                e.preventDefault()
-                // Put the text and the caret in place synchronously. Deferring
-                // the caret to a frame later loses characters when someone
-                // types quickly through the line break.
-                el.value = next.value
-                el.setSelectionRange(next.caret, next.caret)
-                setText(next.value)
-                touch()
-              }
-            }
-          }}
-          onBlur={() => { commit(); setUI('editingId', null) }} />
-        {showPick && pick && (
-          <NodeToolbar isVisible position={Position.Bottom} align="start" offset={8}
-            className="card-pick nodrag nopan nowheel">
-            {/* pressing here keeps the caret in the card */}
-            <div className="pick-list" role="listbox" aria-label="Name a card"
-              onMouseDown={(e) => e.preventDefault()}>
-              {choices.length ? choices.map((other, i) => {
-                const where = placeOf(other, node)
-                return (
-                  <div key={other.id} role="option" aria-selected={i === pick.at}
-                    className={`pick-it${i === pick.at ? ' on' : ''}`}
-                    onMouseEnter={() => setPick({ ...pick, at: i })}
-                    onClick={() => choose(other)}>
-                    <span className="pick-bar" style={{ background: accentOf(other) }} />
-                    <span className="pick-title">{choiceLabel(other)}</span>
-                    {where && <span className="pick-where">{where}</span>}
-                  </div>
-                )
-              }) : <div className="pick-none">No card called "{pick.query}"</div>}
-            </div>
-          </NodeToolbar>
-        )}
-      </div>
-    )
-  }
-
-  // double-click is handled once, by the canvas, so it works over the picture
-  // in an image node as readily as over the caption
   const text_ = bodyText(node)
-  return (
+  const shown = (
     <div className="body" style={{ textAlign: node.style.align }}>
       <div className="title" style={{ fontSize: fs + 1 }}>
         {node.title ? withMath(plainTitle(node.title)) : <span className="placeholder">{placeholder}</span>}
       </div>
       {text_
-        // markdown, as in the chat's answers (DESIGN.md 69): headings, bold,
-        // italics, strikethrough, code, lists and tasks, quotes, tables,
-        // links and formulas - with the line breaks as written
+        // markdown, as in the chat's answers (DESIGN.md 69, 94): headings,
+        // bold, italics, colours, lists and tasks, callouts, tables, links
+        // and formulas - with the line breaks as written
         ? <div className="text" style={{ fontSize: fs }}>
             <Prose text={text_} cite={cardRef} breaks className="card-prose" />
           </div>
@@ -319,6 +162,17 @@ function NodeText({ node, placeholder = 'Untitled', bodyPlaceholder = 'Add a not
           </div>}
     </div>
   )
+  // the editor (DESIGN.md 94); the card as it is shows while it first loads
+  if (editing) {
+    return (
+      <Suspense fallback={shown}>
+        <CardEditor node={node} placeholder={placeholder} bodyPlaceholder={bodyPlaceholder} />
+      </Suspense>
+    )
+  }
+  // double-click is handled once, by the canvas, so it works over the picture
+  // in an image node as readily as over the caption
+  return shown
 }
 
 // ----------------------------------------------------------------- shell -- //
@@ -704,6 +558,11 @@ function AiQuiz({ ids }: { ids: string[] }) {
   )
 }
 
+/** why Beautify left a card as it was */
+export const beautifyNote = (why?: string) => why === 'laid out already'
+  ? 'It has a table, a quote or code already - Beautify leaves it as you laid it out.'
+  : 'It already reads well - nothing to change.'
+
 /** Beautify (DESIGN.md 78): the card's text laid out as Markdown - lists, a
  *  table, bold labels - with the same words; shown first, applied only when
  *  the person says so, as one undoable change. */
@@ -715,11 +574,11 @@ function AiBeautify({ node, back }: { node: MNode; back: () => void }) {
   useEffect(() => {
     if (!boardId) return
     let live = true
-    api.beautify(boardId, { title: node.title, text })
+    api.beautify(boardId, { title: node.title, text, colour: node.style.color })
       .then((got) => {
         if (!live) return
         if (got.changed) setLaid(got.text)
-        else setNote('It already reads well - nothing to change.')
+        else setNote(beautifyNote(got.why))
       })
       .catch((e: any) => { if (live) setNote(e.message || 'Could not beautify this card') })
     return () => { live = false }
@@ -775,6 +634,8 @@ type ManyView =
   | { at: 'merging' }
   | { at: 'merge'; title: string; text: string }
   | { at: 'said'; note: string }
+  | { at: 'beautifying'; done: number; total: number }
+  | { at: 'beautified'; laid: { id: string; text: string }[]; left: number }
 
 /** The AI menu for several selected cards (DESIGN.md 72, 77): summarise them
  *  or be quizzed on them in a panel beside them, or merge them - one card drafted from
@@ -803,6 +664,37 @@ export function SelectionAi({ ids }: { ids: string[] }) {
       setView({ at: 'said', note: e.message || 'Could not merge these cards' })
     }
   }
+  /** every selected card's text laid out, one card at a time - the model
+   *  has one question slot - and shown before anything changes (DESIGN.md 94) */
+  const beautifyAll = async () => {
+    if (!boardId) return
+    const todo = textual.filter((n) => String(n.content.text ?? '').trim()).slice(0, 20)
+    const laid: { id: string; text: string }[] = []
+    for (let i = 0; i < todo.length; i++) {
+      setView({ at: 'beautifying', done: i, total: todo.length })
+      const n = todo[i]
+      try {
+        const got = await api.beautify(boardId, { title: n.title, text: String(n.content.text), colour: n.style.color })
+        if (got.changed) laid.push({ id: n.id, text: got.text })
+      } catch (e: any) {
+        setView({ at: 'said', note: e.message || 'Could not beautify these cards' })
+        return
+      }
+    }
+    setView(laid.length ? { at: 'beautified', laid, left: todo.length - laid.length }
+                        : { at: 'said', note: 'They already read well - nothing to change.' })
+  }
+  const applyLaid = (laid: { id: string; text: string }[]) => {
+    const store = useStore.getState()
+    const ops: Op[] = laid.flatMap(({ id, text }) => {
+      const now = store.nodes[id]
+      return now ? [{ kind: 'node.update' as const, id, patch: { content: { ...now.content, text } } }] : []
+    })
+    if (ops.length) store.run(ops)
+    store.say(`Beautified ${ops.length} card${ops.length === 1 ? '' : 's'} - Ctrl+Z to undo`)
+    shut()
+  }
+
   const replace = (title: string, text: string) => {
     const store = useStore.getState()
     const gone = new Set(picked.map((n) => n.id))
@@ -848,11 +740,38 @@ export function SelectionAi({ ids }: { ids: string[] }) {
               <button className="tools-item" onClick={() => ask('quiz')}>
                 <Icon name="bulb" size={15} /> Quiz me on these
               </button>
+              <button className="tools-item" disabled={!textual.length} onClick={() => void beautifyAll()}>
+                <Icon name="bullets" size={15} /> Beautify these
+              </button>
               <span className="tools-rule" />
               <button className="tools-item" disabled={!canMerge} onClick={() => void merge()}
                 title={canMerge ? 'Merge into one' : 'Select 2 to 8 cards'}>
                 <Icon name="layers" size={15} /> Merge into one card
               </button>
+            </>
+          )}
+          {view.at === 'beautifying' && (
+            <div className="tools-wait"><span className="tools-spin" />Laying out card {view.done + 1} of {view.total}…</div>
+          )}
+          {view.at === 'beautified' && (
+            <>
+              <div className="tools-label">
+                {view.laid.length} card{view.laid.length === 1 ? '' : 's'} laid out
+                {view.left ? ` - ${view.left} read well as they are` : ''}
+              </div>
+              <div className="tools-laid nowheel">
+                {view.laid.map((l) => (
+                  <div key={l.id} className="tools-laid-card"
+                    style={{ ['--node-color' as string]: nodes[l.id] ? accentOf(nodes[l.id]) : undefined }}>
+                    <b>{plainTitle(nodes[l.id]?.title ?? '') || 'Untitled'}</b>
+                    <Prose text={l.text} cite={cardRef} breaks className="card-prose ai-prose" />
+                  </div>
+                ))}
+              </div>
+              <div className="tools-actions">
+                <button className="tools-plain" onClick={shut}>Cancel</button>
+                <button className="tools-go" onClick={() => applyLaid(view.laid)}>Apply to all</button>
+              </div>
             </>
           )}
           {view.at === 'merging' && (
@@ -1050,6 +969,8 @@ function AiMenu({ node, close }: { node: MNode; close: () => void }) {
  *  toolbar, so it keeps one size at any zoom and shows only while this card
  *  alone is selected. */
 function CardTools({ node, selected }: { node: MNode; selected?: boolean }) {
+  // while the card is written its format row takes this place (DESIGN.md 94)
+  const editing = useUI((s) => s.editingId === node.id)
   const [menu, setMenu] = useState<Menu | null>(null)
   const any = useRef<HTMLInputElement>(null)
   useEffect(() => { if (!selected) setMenu(null) }, [selected])
@@ -1079,6 +1000,7 @@ function CardTools({ node, selected }: { node: MNode; selected?: boolean }) {
     if (m.getBoundingClientRect().top < 8) m.classList.add('below')
   })
   const btn = (m: Menu) => `tools-btn ${menu === m ? 'open' : ''}`
+  if (editing) return null
   return (
     <NodeToolbar position={Position.Top} align="center" offset={30}
       className="card-tools-bar nodrag nopan nowheel">

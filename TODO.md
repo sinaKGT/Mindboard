@@ -2,7 +2,7 @@
 
 Only what is left, in the order we plan to take it. Each item says what was
 asked, what was decided, and what done looks like.
-Last updated 2026-11-21 - A and B done (DESIGN.md §70-71), card AI added
+Last updated 2026-12-21 - A and B done (DESIGN.md §70-71), card AI added
 (§72), Node.js in the installers and AGENTS.md (§74), card AI in a panel
 with a quiz as data, soft glass cards and Beautify (§75-79); all merged into
 main (PR #4); Explain more gives what it is asked for, with no "the cards
@@ -17,6 +17,9 @@ lists are links (§89); tables with formulas keep their columns (§90);
 Add to board keeps a table the answer wrote (§91); C (answers) closed by
 the owner; a picture of the board holds every card when zoomed (§92);
 @ in a card's text names another card and links the two (§93);
+a card is written as it will look: TipTap
+editor, named colours, callouts and table looks (§94); Beautify adds that
+look with the words unchanged, for one card or a selection (§95);
 next: the rest of D.
 
 ---
@@ -28,10 +31,10 @@ next: the rest of D.
   board (ops.py's text index) still holds the raw id, not the other card's
   title; not tried with the real model - check that answers about a card
   with a reference cite that card, not the one it names.
-- **Lists in the card editor.** Bullet and numbered lists left the card bar's
-  Aa menu (DESIGN.md §71) to go into the editor; the editor does not have them
-  yet. Done looks like: a list button (or `- ` / `1. ` typed at a line start)
-  while editing a card, as an op like any edit.
+- **Card editor: what is left** (from §94-95). Pictures in a card's text;
+  a choice of font; the format row and the selection's AI menu by keyboard
+  alone; Beautify making a table from "Label: value" lines (only if the
+  words stay in reading order).
 - **A way to move a card out of its group.** "Move out of this group" lost its
   button with the card bar's "more" menu (§71); nothing else does it now.
   To decide: where it goes (dragging out, a key, or back on the bar).

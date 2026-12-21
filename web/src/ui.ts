@@ -9,6 +9,8 @@ interface UI {
   /** Registered by the canvas so the command palette can reach it. */
   exportImage: ((kind: ImageKind, scale: number) => Promise<void>) | null
   editingId: string | null
+  /** the card open wide, over the board (DESIGN.md 94) */
+  wideId: string | null
   editingEdgeId: string | null
   paletteOpen: boolean
   themeOpen: boolean
@@ -35,6 +37,7 @@ export const useUI = create<UI>()((set) => ({
   linking: null,
   exportImage: null,
   editingId: null,
+  wideId: null,
   editingEdgeId: null,
   paletteOpen: false,
   themeOpen: false,
