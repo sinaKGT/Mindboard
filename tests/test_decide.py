@@ -126,6 +126,18 @@ def test_a_recommendation_names_only_steps_and_cards_that_exist():
     assert got["first_steps"] == ["a", "3"]
 
 
+@pytest.mark.parametrize("hinge, kept", [
+    ({"step": 1, "if": "Money.", "then": "Save first."}, True),
+    ({"step": 1, "if": "no time.", "then": "The same."}, False),     # the answer that was given
+    ({"step": 3, "if": "Money", "then": "x"}, False), ({"step": True, "if": "Money", "then": "x"}, False),
+    ({"step": 1, "if": "Money"}, False), ("step 1", False), (None, False)])
+def test_what_it_turns_on_is_a_real_step_answered_otherwise(hinge, kept):
+    m = Says({"recommendation": "R", "first_steps": ["a"], "hinge": hinge, "risk": "You stop early."})
+    got = decide.finish(m, "g", [step(), step("Next?")], [])
+    assert (got["hinge"] == {"step": 1, "if": "Money", "then": "Save first."}) if kept else got["hinge"] is None
+    assert decide.keep_result(got) == got, "kept as it is"
+
+
 def test_too_many_steps_and_empty_ones_are_refused():
     with pytest.raises(decide.DecideError):
         decide.clean_steps([step()] * (decide.MAX_STEPS + 1))

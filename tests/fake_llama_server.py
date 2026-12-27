@@ -111,7 +111,8 @@ class Handler(BaseHTTPRequestHandler):
             pieces = [("content", json.dumps({"title": "Start small", "recommendation": "Do the small thing first.",
                 "summary": "You care about cost.", "because": [{"step": 1, "why": "It costs least."},
                 {"step": 99, "why": "nowhere"}], "first_steps": ["Write it down", "Ask one person"],
-                "cards": [1, 77], "care": ""}))]
+                "cards": [1, 77], "care": "",
+                "hinge": {"step": 1, "if": "Time", "then": "Do the quick thing first."}, "risk": "You wait too long."}))]
         if slow:
             pieces += [("content", " more")] * 400
         self.send_response(200)

@@ -42,6 +42,9 @@ export interface TreeResult {
   title: string; recommendation: string; summary: string
   because: { step: number; why: string }[]; first_steps: string[]; ticked: number[]
   cards: { id: string; title: string }[]; care: string
+  /** the choice it turns on, and what it would be otherwise; absent in trees kept before (DESIGN.md 97) */
+  hinge?: { step: number; if: string; then: string } | null
+  risk?: string
 }
 export interface Tree {
   id: string; goal: string; steps: TreeStep[]; next: TreeQuestion | null

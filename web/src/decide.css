@@ -90,7 +90,7 @@
 .dt-side p.rec { color: var(--mb-text); font-size: 14.5px; }
 .decide .dt-why { display: block; padding: 8px 10px; margin: 0 -10px; width: calc(100% + 20px); border-radius: 8px; color: var(--mb-text-dim); }
 .dt-why b { color: var(--mb-text); display: block; font-weight: 600; }
-.decide .dt-why:hover, .decide .dt-why:focus-visible { background: var(--mb-accent-soft); }
+.decide button.dt-why:hover, .decide .dt-why:focus-visible { background: var(--mb-accent-soft); }
 .dt-do { display: flex; gap: 10px; padding: 6px 0; align-items: flex-start; cursor: pointer; }
 .dt-do input { appearance: none; width: 17px; height: 17px; margin: 1px 0 0; border-radius: 5px; border: 1.5px solid var(--mb-border-strong); flex: none; display: grid; place-items: center; cursor: pointer; }
 .dt-do input:checked { background: var(--fill); border-color: var(--fill); }

@@ -96,12 +96,18 @@ and recommend what to do.
 
 Reply with JSON only, no other text:
 {"title": "...", "recommendation": "...", "summary": "...", "because": [{"step": 1, "why": "..."}],
+ "hinge": {"step": 1, "if": "...", "then": "..."}, "risk": "...",
  "first_steps": ["..."], "cards": [1], "care": "..."}
 
 - title: the recommendation in at most 8 words.
 - recommendation: 2-3 sentences: one clear course of action for this person.
 - summary: 1-2 sentences on what the person decided, only from the path, said to them as "you".
 - because: 2-4 of the path's step numbers that shaped it, each with a short why.
+- hinge: the ONE step whose answer this recommendation depends on most. "if": a
+  different answer to that step's question, in at most 8 words; "then": what
+  you would recommend instead, in one sentence. It must be a different course.
+- risk: the likeliest way this recommendation goes wrong for this person, and
+  the early sign of it, in one sentence. No percentages.
 - first_steps: 3 to 5 small concrete things to do, the first one today.
 - cards: the numbers of the CARDS you really used, or [] if none.
 - care: one sentence when health, money or law means a professional should be
@@ -423,10 +429,16 @@ def clean_result(got: dict, steps: list[dict], cards: list[dict]) -> Optional[di
     used = got.get("cards") if isinstance(got.get("cards"), list) else []
     used = [cards[k - 1] for k in dict.fromkeys(k for k in used if isinstance(k, int) and not isinstance(k, bool))
             if 1 <= k <= len(cards)]
+    h = got.get("hinge") if isinstance(got.get("hinge"), dict) else {}
+    k, other, then = h.get("step"), _str(h.get("if"), 120).rstrip("."), _str(h.get("then"), 300)
+    # the choice it turns on: a real step, and an answer that was not the one given
+    hinge = ({"step": k, "if": other, "then": then}
+             if isinstance(k, int) and not isinstance(k, bool) and 1 <= k <= len(steps) and other and then
+             and other.lower() != str(steps[k - 1].get("answer", "")).lower().rstrip(".") else None)
     return {"title": _str(got.get("title"), 90) or "What to do", "recommendation": rec,
             "summary": _str(got.get("summary"), 500), "because": because[:4], "first_steps": first[:5],
             "ticked": [], "cards": [{"id": c["id"], "title": c["title"]} for c in used],
-            "care": _str(got.get("care"), 300)}
+            "hinge": hinge, "risk": _str(got.get("risk"), 300), "care": _str(got.get("care"), 300)}
 
 
 def keep_result(r: dict) -> Optional[dict]:

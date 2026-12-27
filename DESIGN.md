@@ -4889,3 +4889,22 @@ takes (up to four short calls), and whether the check sends too much back. Unfin
 backup.
 
 390 tests, and 39 of the interface.
+
+
+## 97. What would change a recommendation (2026-12-27)
+
+A finished tree gave one answer and nothing said how firm it was. Under "What
+would change this" it now names the one choice the recommendation depends on
+most, a different answer to that question and what would be recommended
+instead; and what could go wrong, with its early sign. Both come with the
+recommendation, in the same call, and are saved with it on the board.
+
+The code keeps the choice only if it is a step of this tree and the other
+answer is not the one that was given; otherwise it is left out. A confidence
+in per cent was not added: the model would be making the number up. Trees
+kept before this show the recommendation as they did.
+
+Checked with a stand-in model, not the local one: whether the local model
+names a choice that really matters is part of the test still owed (§96).
+
+397 tests, and 40 of the interface.

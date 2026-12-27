@@ -38,5 +38,12 @@ describe('a tree saved to the board', () => {
     expect(text).toContain('[[A]]')
     expect(text).not.toContain('[[B]]')
     expect(text).not.toContain('Summary')
+    expect(text).not.toContain('What would change this')
+  })
+
+  it('says what would change it', () => {
+    const r = { ...tree.result!, hinge: { step: 1, if: 'Money', then: 'Save first.' }, risk: 'You stop early.' }
+    expect(resultText({ ...tree, result: r }, () => true)).toContain(
+      '**What would change this**\n\n- **Money** instead of No time: Save first.\n- **What could go wrong:** You stop early.')
   })
 })

@@ -466,6 +466,7 @@ export function Decide() {
   }
 
   const r = view === 'done' ? tree?.result : null
+  const hinge = r?.hinge && steps[r.hinge.step - 1] ? r.hinge : null
   const tick = (i: number) => {
     if (!tree || !r) return
     keep({ ...tree, result: { ...r, ticked: r.ticked.includes(i) ? r.ticked.filter((x) => x !== i) : [...r.ticked, i] } })
@@ -513,6 +514,14 @@ export function Decide() {
                 onClick={() => reveal(boxes.current.get(answerKey(b.step - 1)))}>
                 <b>{steps[b.step - 1].answer}</b>{b.why}
               </button>))}
+            {(hinge || r.risk) && <h2>What would change this</h2>}
+            {hinge && (
+              <button className="dt-why" onMouseEnter={() => setLit(hinge.step - 1)} onMouseLeave={() => setLit(-1)}
+                onFocus={() => setLit(hinge.step - 1)} onBlur={() => setLit(-1)}
+                onClick={() => reveal(boxes.current.get(answerKey(hinge.step - 1)))}>
+                <b>{hinge.if}</b>instead of “{steps[hinge.step - 1].answer}”: {hinge.then}
+              </button>)}
+            {r.risk && <div className="dt-why plain"><b>What could go wrong</b>{r.risk}</div>}
             <h2>First steps</h2>
             {r.first_steps.map((s, i) => (
               <label key={i} className="dt-do">

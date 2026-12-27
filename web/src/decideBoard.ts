@@ -17,6 +17,12 @@ export function resultText(t: Tree, has: (id: string) => boolean): string {
   if (why.length) {
     parts.push(`**Because you chose**\n\n${why.map((b) => `- **${t.steps[b.step - 1].answer}:** ${b.why}`).join('\n')}`)
   }
+  const h = r.hinge && t.steps[r.hinge.step - 1] ? r.hinge : null
+  if (h || r.risk) {
+    parts.push(`**What would change this**\n\n${[
+      h && `- **${h.if}** instead of ${t.steps[h.step - 1].answer}: ${h.then}`,
+      r.risk && `- **What could go wrong:** ${r.risk}`].filter(Boolean).join('\n')}`)
+  }
   parts.push(`**First steps**\n\n${r.first_steps.map((s, i) => `- [${r.ticked.includes(i) ? 'x' : ' '}] ${s}`).join('\n')}`)
   const cards = r.cards.filter((c) => has(c.id))
   if (cards.length) parts.push(`**From your cards**\n\n${cards.map((c) => `- [[${c.id}]]`).join('\n')}`)
