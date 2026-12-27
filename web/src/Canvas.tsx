@@ -949,6 +949,9 @@ function CanvasInner() {
         <button className="icon-btn" title="Fit to view  (Ctrl+0)" onClick={() => fitView({ duration: 300 })}>
           <Icon name="fit" size={14} />
         </button>
+        <button className="icon-btn" title="Make a decision" onClick={() => setUI('deciding', true)}>
+          <Icon name="tree" size={14} />
+        </button>
         <button className="icon-btn" title="Export image  (Ctrl+E)"
           onClick={() => void runExport('png', 2)}>
           <Icon name="image" size={14} />
@@ -986,6 +989,14 @@ function WideCard() {
   return open ? <Suspense fallback={null}><CardSheet /></Suspense> : null
 }
 
+const Decide = lazy(() => import('./Decide').then((m) => ({ default: m.Decide })))
+
+/** the decision tree page, over the board (DESIGN.md 96); loaded when first opened */
+function Deciding() {
+  const open = useUI((s) => s.deciding)
+  return open ? <Suspense fallback={null}><Decide /></Suspense> : null
+}
+
 export function Canvas() {
   return (
     <ReactFlowProvider>
@@ -994,6 +1005,7 @@ export function Canvas() {
           on the viewer must never bubble into the canvas's own handlers */}
       <Viewer />
       <WideCard />
+      <Deciding />
     </ReactFlowProvider>
   )
 }

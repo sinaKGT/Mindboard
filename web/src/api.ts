@@ -35,6 +35,19 @@ export interface FileInfo {
   sheets?: { name: string; rows: number; columns: number }[]
 }
 
+/** a decision tree (DESIGN.md 96): the path from a goal, and what it led to */
+export interface TreeStep { question: string; options: string[]; answer: string; own: boolean; dx: number }
+export interface TreeQuestion { question: string; options: string[]; enough: boolean }
+export interface TreeResult {
+  title: string; recommendation: string; summary: string
+  because: { step: number; why: string }[]; first_steps: string[]; ticked: number[]
+  cards: { id: string; title: string }[]; care: string
+}
+export interface Tree {
+  id: string; goal: string; steps: TreeStep[]; next: TreeQuestion | null
+  result: TreeResult | null; group: string | null
+}
+
 async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = { ...(init.headers as any) }
   if (token) headers['X-Mindboard-Token'] = token
@@ -73,6 +86,18 @@ const apiCore = {
   deleteGroup: (id: string) => req<{ deleted: boolean }>(`/home/groups/${id}`, { method: 'DELETE' }),
   placeBoard: (board: string, group: string | null) =>
     req<Home>('/home/place', { method: 'POST', body: JSON.stringify({ board, group }) }),
+
+  trees: (board: string) => req<{ trees: Tree[] }>(`/boards/${board}/decisions`).then((r) => r.trees),
+  keepTree: (board: string, t: Tree) =>
+    req<Tree>(`/boards/${board}/decisions/${t.id}`, { method: 'PUT', body: JSON.stringify(t) }),
+  dropTree: (board: string, id: string) =>
+    req<{ deleted: boolean }>(`/boards/${board}/decisions/${id}`, { method: 'DELETE' }),
+  nextQuestion: (board: string, goal: string, steps: TreeStep[], run: string) =>
+    req<TreeQuestion>(`/boards/${board}/decisions/next`, { method: 'POST', body: JSON.stringify({ goal, steps, run }) }),
+  finishTree: (board: string, goal: string, steps: TreeStep[], run: string) =>
+    req<TreeResult>(`/boards/${board}/decisions/finish`, { method: 'POST', body: JSON.stringify({ goal, steps, run }) }),
+  stopTree: (board: string, run: string) =>
+    req<{ stopped: boolean }>(`/boards/${board}/decisions/stop`, { method: 'POST', body: JSON.stringify({ run }), keepalive: true }),
 
   graph: (id: string) =>
     req<{ board: BoardMeta; revision: number; nodes: MNode[]; edges: MEdge[] }>(`/boards/${id}/graph`),

@@ -4824,3 +4824,68 @@ Not done: tables from "Label: value" lines; Beautify for a whole board.
 
 364 tests.
 
+
+## 96. A decision tree, from a goal to a recommendation (2026-12-27)
+
+The owner wanted to start from a goal ("lose weight", "learn this"), be asked
+one question at a time with answers to pick, each question following from the
+choices so far, and end with the path kept and a recommendation.
+
+- **The page.** Over the board, from the tree button beside the zoom or
+  "Make a decision" in Ctrl+K. A goal, a question, its answers in a row and
+  "Type your own" last. The answers not chosen go; only the path stays. An
+  earlier question opens again with the same answers, and a new choice there
+  replaces what came after, said beforehand. Finish works from two answers;
+  the page offers it when the model says it knows enough (from three) and
+  always from five. At most 20 questions. The design was drawn and approved
+  before it was built.
+- **The recommendation.** A title, two or three sentences, a summary, which
+  choices shaped it and why, three to five first steps to tick, the person's
+  own cards it used, and a care line for health, money or law. Steps and
+  cards that do not exist are dropped. With no card used it says it comes
+  from general knowledge.
+- **Saved to the board** as one group, one undo: the goal, a card for each
+  question with its answer as the text, linked "then" in the order chosen,
+  and the recommendation linked "so". One card for a question and its answer,
+  not two: "What I order" alone means nothing to search or to the model.
+- **Kept half-way.** Trees are saved as they grow in `decisions.json` beside
+  the boards, with the question already waiting, so carrying on needs no
+  model. They travel in backups and go when their board is deleted. A saved
+  tree returns to the list if its group is undone.
+- **Sound questions.** The owner asked for logical questions without
+  fallacies. The question's rules say what that means (nothing taken for
+  granted, no forced choice, no false cause, one thing asked, answers of one
+  kind that do not cover each other). A second short call then checks each
+  question, and has to name what it takes for granted, which answers overlap
+  and which do not reply. The code takes those answers out; a faulty question
+  goes back once with the fault said, and the better of two tries is shown.
+- **The wait** draws what is being made: a bar with a light passing through
+  it, the next question's branches growing under it, or the recommendation's
+  lines being written. Leaving the page stops the model, by the run's name.
+
+Measured on a stand-in, not on the local model (the computer was short of
+memory, and the owner asked not to use it): Claude Haiku played five goals of
+five questions, then judged them strictly. First rules: 17 of 25 questions
+sound, 18 of 19 reasons; the check caught 3 faults and missed 8, mostly
+overlapping answers and hidden assumptions. With a check that names each
+kind of fault: still 17 of 25, though it sent back 14 drafts, 13 rightly.
+The reason was in the rules: they asked for "the main one" and then called
+its answers faulty because several can be true, so good questions were
+rewritten and drifted. That contradiction is out, and a question whose
+answers alone were wrong now keeps its wording. This last version has not
+been measured: another round on a stand-in would prove little.
+
+An independent review found ten faults, all fixed. The worst: after any chat
+answer every tree question came back "stopped", as the chat leaves the model
+told to stop; restoring a backup over a board lost its trees; a page that had
+gone did not stop the model, since a hang-up does not reach a route behind
+the token gate.
+
+Tried and dropped: a plain bar as the wait; and seeing the hang-up from the
+route.
+
+Not done: **the test with the real model** - its questions, how long each
+takes (up to four short calls), and whether the check sends too much back. Unfinished trees do not travel in a single board's file, only in a
+backup.
+
+390 tests, and 39 of the interface.

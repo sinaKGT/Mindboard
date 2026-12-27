@@ -36,6 +36,9 @@ export default function App() {
   // a board's own theme while it is open; the first page sets its own (DESIGN.md 57)
   useEffect(() => { if (boardId) applyTheme(settings) }, [settings, boardId])
 
+  // the decision page belongs to the board it was opened on (DESIGN.md 96)
+  useEffect(() => setUI('deciding', false), [boardId, setUI])
+
   // The open board lives in the URL, so a refresh keeps your place and the
   // browser's back button walks out of a board the way you'd expect.
   useEffect(() => {

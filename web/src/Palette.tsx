@@ -45,6 +45,8 @@ export function Palette({ onImport }: { onImport: () => void }) {
           run: () => wrapSelection(useUI.getState().selected) },
         { id: 'layout', label: 'Tidy this level', hint: 'Ctrl+L', group: 'Canvas',
           run: () => autoLayout(currentParent(s.path)) },
+        { id: 'decide', label: 'Make a decision', group: 'Canvas',
+          run: () => setUI('deciding', true) },
         { id: 'minimap', label: 'Toggle minimap', group: 'Canvas',
           run: () => setUI('minimap', !useUI.getState().minimap) },
         { id: 'theme', label: 'Theme and colours', group: 'Canvas',

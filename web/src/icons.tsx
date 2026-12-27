@@ -39,6 +39,11 @@ const PATHS: Record<string, ReturnType<typeof P>[]> = {
   link: [P('M6.5 9.5 9.5 6.5'), P('M7.5 4.8 9 3.3a2.4 2.4 0 0 1 3.4 3.4l-1.5 1.5'), P('M8.5 11.2 7 12.7a2.4 2.4 0 0 1-3.4-3.4l1.5-1.5')],
   undo: [P('M6 5.5 3.5 8 6 10.5'), P('M3.5 8h6A3 3 0 0 1 12.5 11v.5')],
   x: [P('M4 4l8 8M12 4l-8 8')],
+  back: [P('M10 3.5 5.5 8l4.5 4.5')],
+  arrow: [P('M3.5 8h9M8.8 4.3 12.5 8l-3.7 3.7')],
+  pen: [P('M3 13l.7-2.8L11 2.9l2.1 2.1-7.3 7.3Z')],
+  // a root and two branches: the decision tree
+  tree: [P('M5.5 2.5h5v3h-5zM2 10.5h4.5v3H2zM9.5 10.5H14v3H9.5z'), P('M8 5.5V8M4.2 10.5V8h7.6v2.5')],
   chevron: [P('M6 4l4 4-4 4')],
   layers: [P('M8 2.5 14 6l-6 3.5L2 6l6-3.5Z'), P('M2.5 9.5 8 12.7l5.5-3.2')],
   type: [P('M4 4.5h8M8 4.5v8')],

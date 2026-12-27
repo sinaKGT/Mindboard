@@ -355,6 +355,10 @@ def create_backup(dd: DataDir, out_path: Path) -> dict[str, Any]:
             from .themes import load as load_themes
             if load_themes(dd):
                 z.writestr("themes.json", json.dumps(load_themes(dd), indent=2, ensure_ascii=False))
+            # unfinished decision trees belong to a board but live beside them (DESIGN.md 96)
+            from .decide import load as load_trees
+            if load_trees(dd):
+                z.writestr("decisions.json", json.dumps(load_trees(dd), indent=1, ensure_ascii=False))
             if missing:
                 z.writestr("MISSING-FILES.txt", missing_note(missing))
             z.writestr("manifest.json", json.dumps({
@@ -440,6 +444,10 @@ def restore_backup(dd: DataDir, zip_path: Path, mode: str = "skip") -> dict[str,
         if "home.json" in names and mode != "copy":
             from .home import restore as restore_home
             restore_home(dd, json.loads(z.read("home.json").decode("utf-8")), replace=mode == "replace")
+        # decision trees name their board by id, so not in "copy" mode either
+        if "decisions.json" in names and mode != "copy":
+            from .decide import restore as restore_trees
+            restore_trees(dd, json.loads(z.read("decisions.json").decode("utf-8")), replace=mode == "replace")
         # your own themes belong to no board, so they come back in every mode
         if "themes.json" in names:
             from .themes import restore as restore_themes

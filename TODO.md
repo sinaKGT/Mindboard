@@ -2,7 +2,7 @@
 
 Only what is left, in the order we plan to take it. Each item says what was
 asked, what was decided, and what done looks like.
-Last updated 2026-12-21 - A and B done (DESIGN.md §70-71), card AI added
+Last updated 2026-12-27 - A and B done (DESIGN.md §70-71), card AI added
 (§72), Node.js in the installers and AGENTS.md (§74), card AI in a panel
 with a quiz as data, soft glass cards and Beautify (§75-79); all merged into
 main (PR #4); Explain more gives what it is asked for, with no "the cards
@@ -20,6 +20,7 @@ the owner; a picture of the board holds every card when zoomed (§92);
 a card is written as it will look: TipTap
 editor, named colours, callouts and table looks (§94); Beautify adds that
 look with the words unchanged, for one card or a selection (§95);
+a decision tree from a goal to a recommendation (§96);
 next: the rest of D.
 
 ---
@@ -47,6 +48,18 @@ next: the rest of D.
 - **Fun fact still slips sometimes.** Without today's date and told to work
   nothing out (§78), one run in three still called a date "future" from the
   card's own words. Worth a few more runs on richer cards before deciding.
+
+## D3. Decision tree - what is left (from §96)
+
+- **Test it with the real model.** Needs about 10 GB of free memory. Four
+  goals of five questions each: the questions follow the path, none repeats,
+  every answer replies, the logic is sound; how long a question takes; and
+  whether the check sends back too much. Done when at least 22 of 25
+  questions are good - otherwise split the question and its answers into
+  two steps.
+- **The interface's faint text is hard to read**: `--mb-text-faint` is about
+  3:1 on white and 2.6:1 on dark, below the 4.5:1 for small text. The
+  decision page does not use it.
 
 ## E. Search
 

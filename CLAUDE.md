@@ -4,7 +4,7 @@ Mindboard is a local-first mind-map canvas with a chat over your own notes:
 boards of cards and links, answered by local models (llama.cpp: Qwen3.5 chat +
 vision, Qwen3 embedding and reranker). Nothing leaves the computer.
 
-- **Why things are the way they are:** `DESIGN.md`, numbered sections §1–§79.
+- **Why things are the way they are:** `DESIGN.md`, numbered sections §1–§96.
   Read the sections for the area you touch before changing it, and add a new
   section for every change of substance (see "Writing a DESIGN.md section").
 - **How it fits together, workflow by workflow:** `docs/architecture.md`
@@ -24,6 +24,7 @@ src/mindboard/         Python server (FastAPI) and CLI
   tasks.py             understand the request -> chained steps -> answer shape (§66)
   filechat.py          asking one file: prepare, search inside it, page pictures (§64)
   sheets.py            spreadsheet tools over in-memory SQLite (§65)
+  decide.py            decision trees: next question, its check, recommendation (§96)
   experts.py           experts: library over boards, plan, steps, voice (§40-47)
   llm.py               install/start local models; LocalModel, the question slot
   bundle.py            backups and restore; home.py, themes.py, updater.py, menu.py, cli.py
@@ -33,6 +34,7 @@ web/src/               React + TypeScript (Vite)
   AskPanel.tsx         the chat; FileBranch.tsx, TaskSteps.tsx, Pasted.tsx beside it
   Canvas.tsx nodes.tsx actions.ts store.ts   the board (edits as ops)
   Prose.tsx Math.tsx   answer layout, citations, page links, KaTeX
+  Decide.tsx           the decision tree page; decideBoard.ts saves it as cards
   experts/             Experts page
 tests/                 pytest; fake_llama_server.py plays llama-server
 ```
