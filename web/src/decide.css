@@ -1,7 +1,7 @@
-/* the decision tree page (DESIGN.md 96) - the approved "Soft" design */
+/* the Decisions page (DESIGN.md 96-98) - the approved designs of 27 Dec 2026 */
 .decide {
   --fill: color-mix(in srgb, var(--mb-accent) 60%, #000); --faint: var(--mb-text-dim); --warn: #f0bd6a;
-  position: fixed; inset: 0; z-index: 60; display: flex; outline: none;
+  position: fixed; inset: 0; display: flex; outline: none;
   background: var(--mb-bg); color: var(--mb-text); font: 13.5px/1.45 var(--mb-font);
 }
 :is([data-theme='daylight'], [data-theme='paper'], [data-theme='mist']) .decide { --fill: color-mix(in srgb, var(--mb-accent) 84%, #000); --warn: #9a5b00; }
@@ -17,15 +17,14 @@
 .dt-edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .dt-edges path { fill: none; stroke: var(--mb-edge); stroke-width: 1.5; stroke-linecap: round; }
 .dt-edges path.on { stroke: var(--mb-accent); stroke-width: 2; }
-.dt-edges path.off { opacity: .35; }
 
-.dt-top { position: absolute; left: 16px; right: 16px; top: 14px; z-index: 5; display: flex; justify-content: space-between; pointer-events: none; }
+.dt-top { position: absolute; left: 16px; right: 16px; top: 14px; z-index: 5; display: flex; justify-content: flex-end; pointer-events: none; }
 .dt-top > * { pointer-events: auto; }
 .dt-bar { display: flex; align-items: center; gap: 4px; padding: 4px; min-width: 0; border-radius: 12px; background: var(--mb-surface); border: 1px solid var(--mb-border); box-shadow: var(--mb-shadow); }
-.dt-crumb { padding: 0 10px 0 4px; font-weight: 600; max-width: min(46vw, 320px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .decide .dt-btn { height: 30px; padding: 0 12px; border-radius: 8px; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; color: var(--mb-text-dim); flex: none; }
 .decide .dt-btn:hover { background: var(--mb-surface-3); color: var(--mb-text); }
 .decide .dt-btn.ic { width: 30px; padding: 0; }
+.decide .dt-btn.line { border: 1px solid var(--mb-border-strong); color: var(--mb-text); }
 .decide .dt-btn.go { background: var(--fill); color: #fff; font-weight: 600; }
 .decide .dt-btn.go:hover { filter: brightness(1.1); }
 .decide .dt-btn.fin { color: var(--mb-accent); font-weight: 600; }
@@ -35,6 +34,9 @@
 @keyframes dt-in { from { opacity: 0; transform: translateY(-8px) scale(.96); } }
 .dt-root { padding: 11px 18px; border-radius: 14px; background: var(--fill); color: #fff; font-size: 16px; font-weight: 650; box-shadow: var(--mb-shadow-lg); max-width: 320px; text-align: center; }
 .decide .dt-q { padding: 9px 14px; border-radius: 12px; background: var(--mb-surface); border: 1px solid var(--mb-border); box-shadow: var(--mb-shadow); font-weight: 600; font-size: 14.5px; max-width: 300px; text-align: center; }
+.decide button.dt-q { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.decide .dt-q span { text-wrap: balance; }
+.decide button.dt-q svg { color: var(--mb-accent); }
 .decide button.dt-q:hover { border-color: var(--mb-accent); }
 .decide button.dt-q:disabled { cursor: default; border-color: var(--mb-border); }
 .decide .dt-o { padding: 9px 14px; border-radius: 12px; background: var(--mb-surface); border: 1px solid var(--mb-border-strong); box-shadow: var(--mb-shadow); max-width: 230px; display: flex; align-items: center; gap: 8px; }
@@ -42,7 +44,13 @@
 .decide .dt-o.picked { border-color: var(--mb-accent); background: color-mix(in srgb, var(--mb-accent) 13%, var(--mb-surface)); font-weight: 600; }
 .dt-o svg { color: var(--mb-accent); }
 .dt-n.lit { box-shadow: 0 0 0 4px var(--mb-accent-soft), var(--mb-shadow-lg) !important; }
-.decide .dt-n.dimmed { opacity: .72; box-shadow: none; border-style: dashed; }
+/* two paths side by side: the one kept is quiet */
+.decide .dt-n.slim { max-width: var(--col); }
+.decide .dt-n.quiet { box-shadow: none; }
+.decide .dt-o.quiet { font-weight: 600; }
+.decide .dt-end { width: min(var(--col), 250px); padding: 12px 14px; border-radius: 14px; background: var(--mb-surface); border: 1px solid var(--mb-border-strong); font-weight: 600; font-size: 14.5px; text-align: center; text-wrap: balance; }
+.decide .dt-end.on { border-color: var(--mb-accent); box-shadow: 0 0 0 3px var(--mb-accent-soft), var(--mb-shadow); }
+.decide button.dt-end:hover { border-color: var(--mb-accent); }
 .decide .dt-own { border: 1.5px dashed color-mix(in srgb, var(--mb-accent) 65%, var(--mb-surface)); box-shadow: none; padding: 4px 4px 4px 12px; width: 206px; }
 .dt-own:focus-within { border-style: solid; border-color: var(--mb-accent); box-shadow: 0 0 0 3px var(--mb-accent-soft); }
 .dt-own input, .dt-goal input { all: unset; flex: 1; min-width: 0; height: 30px; font-size: 13.5px; }
@@ -51,19 +59,35 @@
 .dt-goal input { font-size: 16px; font-weight: 600; height: 34px; }
 .dt-goal input::placeholder { font-weight: 500; }
 
-.dt-saved { width: 220px; }
-.decide .dt-saved > button:first-child { display: block; width: 100%; padding: 12px 14px; border-radius: 12px; background: var(--mb-surface); border: 1px solid var(--mb-border); box-shadow: var(--mb-shadow); }
-.decide .dt-saved > button:first-child:hover { border-color: var(--mb-accent); }
-.dt-saved b { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dt-saved span { color: var(--mb-text-dim); font-size: 12.5px; }
-.dt-saved svg.t { display: block; width: 100%; height: 62px; margin-bottom: 8px; }
-.dt-saved svg.t path { fill: none; stroke: var(--mb-edge); stroke-width: 1.5; }
-.dt-saved svg.t rect { fill: var(--mb-surface-3); stroke: var(--mb-border-strong); }
-.dt-saved svg.t .r { fill: var(--fill); stroke: none; }
-.dt-saved svg.t .p { fill: var(--mb-accent-soft); stroke: var(--mb-accent); }
-.decide .dt-del { position: absolute; right: 6px; bottom: 8px; opacity: 0; }
-.dt-saved:hover .dt-del, .dt-del:focus-visible, .dt-del.sure { opacity: 1; }
-.decide .dt-del.sure { color: var(--mb-danger); background: var(--mb-surface); }
+/* the list of decisions */
+.dt-list { width: 252px; flex: none; margin: 14px 0 14px 14px; border-radius: 16px; background: var(--mb-surface); border: 1px solid var(--mb-border); box-shadow: var(--mb-shadow); display: flex; flex-direction: column; overflow: hidden; z-index: 6; }
+.dt-list header { display: flex; align-items: center; gap: 2px; padding: 10px 10px 6px 16px; }
+.dt-list h1 { font-size: 16px; margin: 0; flex: 1; }
+.dt-items { overflow: auto; padding: 4px 8px 12px; flex: 1; }
+.dt-list footer { padding: 8px; border-top: 1px solid var(--mb-border); }
+.dt-item { position: relative; border-radius: 10px; margin-bottom: 2px; }
+.dt-item:hover { background: var(--mb-surface-2); }
+.dt-item.on { background: var(--mb-accent-soft); }
+.decide .dt-item .name { display: block; width: 100%; padding: 9px 10px; border-radius: 10px; }
+.dt-item b { display: block; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dt-item span { display: block; color: var(--mb-text-dim); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.decide .dt-del { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); opacity: 0; background: var(--mb-surface); }
+.dt-item:hover .dt-del, .dt-del:focus-visible, .dt-del.sure { opacity: 1; }
+.decide .dt-del.sure { color: var(--mb-danger); border: 1px solid currentColor; }
+@media (hover: none) { .decide .dt-del { opacity: 1; } }
+.dt-list.drawer { position: fixed; left: 0; top: 0; bottom: 0; box-shadow: var(--mb-shadow-lg); animation: dt-in 200ms var(--mb-ease); }
+.dt-shade { position: fixed; inset: 0; z-index: 5; }
+.dt-menu { position: absolute; left: 14px; top: 14px; z-index: 4; }
+/* where a decision starts */
+.dt-from { display: flex; align-items: center; gap: 8px; color: var(--mb-text-dim); white-space: nowrap; }
+.dt-pick { position: relative; display: flex; align-items: center; height: 30px; border: 1px solid var(--mb-border-strong); border-radius: 8px; color: var(--mb-text); background: var(--mb-surface); }
+.dt-pick:focus-within { border-color: var(--mb-accent); box-shadow: 0 0 0 3px var(--mb-accent-soft); }
+.dt-pick svg { position: absolute; left: 10px; pointer-events: none; }
+.dt-pick svg:last-child { left: auto; right: 10px; transform: rotate(90deg); }
+.dt-pick select { appearance: none; border: 0; outline: none; height: 100%; padding: 0 30px; max-width: 220px; text-overflow: ellipsis; background: none; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.dt-pick option { background: var(--mb-surface); color: var(--mb-text); }
+.dt-starts { display: grid; grid-template-columns: 230px 230px; gap: 12px; }
+.dt-starts .dt-item { margin: 0; border-radius: 12px; background: var(--mb-surface); border: 1px solid var(--mb-border); box-shadow: var(--mb-shadow); }
 
 .dt-note { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--mb-surface); border: 1px solid var(--mb-border); box-shadow: var(--mb-shadow); white-space: nowrap; font-size: 13px; }
 .dt-note.warn { padding: 8px 12px; color: var(--warn); }
@@ -71,6 +95,9 @@
 .dt-note.err svg { color: var(--warn); }
 /* waiting: one large bar with a light passing through it, and under it what is being made */
 .dt-wait { width: 300px; }
+.decide .dt-wait.slim { width: var(--col); }
+.dt-wait.full { width: 100%; margin-top: 18px; }
+.dt-note.full { margin-top: 18px; max-width: none; }
 .dt-think { position: relative; display: grid; place-items: center; height: 46px; border-radius: 12px; overflow: hidden; font-weight: 600; font-size: 14.5px; background: var(--mb-surface); border: 1px solid color-mix(in srgb, var(--mb-accent) 55%, var(--mb-surface)); box-shadow: 0 0 0 4px var(--mb-accent-soft), var(--mb-shadow); }
 .dt-think::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 10%, color-mix(in srgb, var(--mb-accent) 38%, transparent), transparent 90%); animation: dt-sh 1.6s ease-in-out infinite; }
 @keyframes dt-sh { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
@@ -96,7 +123,26 @@
 .dt-do input:checked { background: var(--fill); border-color: var(--fill); }
 .dt-do input:checked::after { content: ''; width: 8px; height: 4px; border: solid #fff; border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
 .dt-side p.care { margin: 16px 0 4px; padding: 10px 12px; border-radius: 10px; background: var(--mb-surface-2); font-size: 13px; }
+/* two recommendations compared */
+.dt-side:has(.dt-two) { width: 392px; }
+.dt-side:has(.dt-two) h1 { margin-bottom: 14px; }
+.dt-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dt-way { padding: 12px; border-radius: 12px; border: 1px solid var(--mb-border-strong); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dt-way small { font-size: 12.5px; color: var(--mb-text-dim); }
+.dt-way b { font-size: 14.5px; line-height: 1.35; text-wrap: balance; }
+.dt-way p { font-size: 13px; }
+.dt-way .dt-btn { margin-top: auto; }
+.dt-cmp { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.dt-cmp th, .dt-cmp td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-top: 1px solid var(--mb-border); font-weight: 400; }
+.dt-cmp th[scope=col] { font-weight: 600; }
+.dt-cmp th[scope=row] { color: var(--mb-text-dim); }
+.dt-cmp thead td { width: 24%; }
+.dt-cmp thead > tr > * { border-top: 0; }
+.dt-side ul { margin: 0; padding-left: 18px; }
+.dt-side li { margin: 4px 0; }
 .dt-foot { display: flex; justify-content: flex-end; gap: 6px; padding: 12px; border-top: 1px solid var(--mb-border); }
+
+@media (max-width: 1247px) { .decide .dt-side { width: 340px; } }
 
 /* narrow: the tree runs straight down and scrolls; the recommendation comes first */
 .decide.phone .dt-stage { overflow-y: auto; overflow-x: hidden; cursor: auto; }
@@ -106,13 +152,19 @@
 .phone .dt-o.stack { max-width: none; width: calc(100vw - 64px); min-height: 46px; }
 .phone .dt-btn { height: 44px; min-width: 44px; padding: 0 14px; }
 .phone .dt-btn.ic { padding: 0; }
-.phone .dt-top { position: fixed; left: 10px; right: 10px; top: 10px; }
+.phone .dt-top { position: fixed; left: 70px; right: 10px; top: 10px; justify-content: flex-end; }
+.phone .dt-menu { left: 10px; top: 10px; }
+.phone .dt-list.drawer { inset: 10px; width: auto; margin: 0; }
+.phone .dt-item .name { padding: 11px 12px; }
+.phone .dt-pick { height: 44px; }
+.phone .dt-starts { grid-template-columns: calc(100vw - 20px); }
+.phone .dt-o.slim, .phone .dt-end { min-height: 44px; }
 .phone .dt-own input { height: 44px; font-size: 16px; }
 .phone .dt-goal input { height: 44px; }
 .phone .dt-del { opacity: 1; }
 .decide.phone.done { flex-direction: column; overflow-y: auto; }
 .phone.done .dt-stage { flex: none; width: 100%; overflow: hidden; }
-.phone.done .dt-side { order: -1; width: min(640px, calc(100% - 20px)); align-self: center; margin: 74px 0 0; overflow: visible; }
+.decide.phone.done .dt-side { order: -1; flex: none; width: calc(100% - 20px); align-self: center; margin: 74px 0 0; overflow: visible; }
 .phone.done .dt-scroll { overflow: visible; }
 .phone.done .dt-foot { position: sticky; bottom: 0; background: var(--mb-surface); border-radius: 0 0 16px 16px; }
 .phone .dt-do { min-height: 44px; align-items: center; }

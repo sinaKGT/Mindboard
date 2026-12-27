@@ -11,8 +11,6 @@ interface UI {
   editingId: string | null
   /** the card open wide, over the board (DESIGN.md 94) */
   wideId: string | null
-  /** the decision tree page, over the board (DESIGN.md 96) */
-  deciding: boolean
   editingEdgeId: string | null
   paletteOpen: boolean
   themeOpen: boolean
@@ -40,7 +38,6 @@ export const useUI = create<UI>()((set) => ({
   exportImage: null,
   editingId: null,
   wideId: null,
-  deciding: false,
   editingEdgeId: null,
   paletteOpen: false,
   themeOpen: false,

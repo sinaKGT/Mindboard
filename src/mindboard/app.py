@@ -513,12 +513,11 @@ def create_app(dd: DataDir, token: str, dev: bool = False) -> FastAPI:
         return {"results": got}
 
     # ---------------------------------------------- decision trees (DESIGN.md 96) --
-    @app.get("/api/boards/{bid}/decisions")
-    def api_decisions(bid: str):
+    @app.get("/api/decisions")
+    def api_decisions():
         from . import decide
 
-        board_or_404(bid)
-        return {"trees": decide.listing(dd, bid)}
+        return {"trees": decide.listing(dd)}
 
     @app.put("/api/boards/{bid}/decisions/{tid}")
     def api_keep_decision(bid: str, tid: str, body: dict):
@@ -527,6 +526,8 @@ def create_app(dd: DataDir, token: str, dev: bool = False) -> FastAPI:
         board_or_404(bid)
         try:
             return decide.put(dd, bid, tid, body)
+        except decide.Changed as exc:
+            raise HTTPException(409, str(exc))
         except decide.DecideError as exc:
             raise HTTPException(400, str(exc))
 
@@ -550,9 +551,9 @@ def create_app(dd: DataDir, token: str, dev: bool = False) -> FastAPI:
 
     @app.post("/api/boards/{bid}/decisions/{what}")
     def api_decide(bid: str, what: str, body: dict):
-        """The next question of a tree ("next"), or its recommendation
-        ("finish"), from the goal and the path the page sends - or "stop", for
-        the run it names. Writes nothing."""
+        """The next question of a tree ("next"), its recommendation ("finish")
+        or two finished paths side by side ("compare"), from what the page
+        sends - or "stop", for the run it names. Writes nothing."""
         from . import decide
 
         board_or_404(bid)
@@ -560,10 +561,11 @@ def create_app(dd: DataDir, token: str, dev: bool = False) -> FastAPI:
         if what == "stop":
             run_named(run).set()
             return {"stopped": True}
-        if what not in ("next", "finish"):
+        if what not in ("next", "finish", "compare"):
             raise HTTPException(404, "no such step")
         try:
             goal, steps = decide.clean_goal(body.get("goal")), decide.clean_steps(body.get("steps"))
+            pair = decide.clean_pair(steps, body) if what == "compare" else None
         except decide.DecideError as exc:
             raise HTTPException(400, str(exc))
         model = local_model()
@@ -573,12 +575,14 @@ def create_app(dd: DataDir, token: str, dev: bool = False) -> FastAPI:
         gone = run_named(run)
         held = False
         try:
-            emb = search_model("embed")
-            try:
-                cards = decide.own_cards(dd, conn_for(dd, bid), bid, goal, steps, emb,
-                                         emb.inst.embedder.name if emb else "", search_model("rerank"))
-            finally:
-                indexer.want(bid)
+            cards = []
+            if pair is None:
+                emb = search_model("embed")
+                try:
+                    cards = decide.own_cards(dd, conn_for(dd, bid), bid, goal, steps, emb,
+                                             emb.inst.embedder.name if emb else "", search_model("rerank"))
+                finally:
+                    indexer.want(bid)
             held = take_turn(model, SHORT_WAIT)
             if not held:
                 raise HTTPException(409, "still answering the last question - try again in a moment")
@@ -586,6 +590,8 @@ def create_app(dd: DataDir, token: str, dev: bool = False) -> FastAPI:
             for last in (False, True):
                 model._cancel.clear()        # left set by the chat's last answer
                 try:
+                    if pair is not None:
+                        return decide.compare(model, goal, steps, *pair, stop=gone.is_set)
                     return step(model, goal, steps, cards, stop=gone.is_set)
                 except decide.Stopped as exc:
                     # a chat just closing can stop the model too: that was not for us

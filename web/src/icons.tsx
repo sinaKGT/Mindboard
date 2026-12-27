@@ -44,6 +44,9 @@ const PATHS: Record<string, ReturnType<typeof P>[]> = {
   pen: [P('M3 13l.7-2.8L11 2.9l2.1 2.1-7.3 7.3Z')],
   // a root and two branches: the decision tree
   tree: [P('M5.5 2.5h5v3h-5zM2 10.5h4.5v3H2zM9.5 10.5H14v3H9.5z'), P('M8 5.5V8M4.2 10.5V8h7.6v2.5')],
+  // one way in, two ways on: What if (DESIGN.md 98)
+  fork: [P('M8 13.5V9.5M8 9.5C8 6.5 3.5 7.5 3.5 3M8 9.5c0-3 4.5-2 4.5-6.5')],
+  lines: [P('M3 4.5h10M3 8h10M3 11.5h10')],
   chevron: [P('M6 4l4 4-4 4')],
   layers: [P('M8 2.5 14 6l-6 3.5L2 6l6-3.5Z'), P('M2.5 9.5 8 12.7l5.5-3.2')],
   type: [P('M4 4.5h8M8 4.5v8')],

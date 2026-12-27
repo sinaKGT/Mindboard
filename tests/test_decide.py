@@ -153,7 +153,7 @@ def test_a_tree_is_kept_and_carried_on(dd, board):
     tid = ulid()
     decide.put(dd, board["id"], tid, {"goal": "Lose  weight", "steps": [step(dx=12.6, own=True)], "next": q()})
     decide.put(dd, board["id"], tid, {"goal": "Lose weight", "steps": [step(dx=5), step("Two?")], "next": None})
-    got = decide.listing(dd, board["id"])
+    got = decide.listing(dd)
     assert len(got) == 1 and len(got[0]["steps"]) == 2 and got[0]["steps"][0]["dx"] == 5
     other = create_board(dd, "Other", "")
     with pytest.raises(decide.DecideError):
@@ -161,6 +161,19 @@ def test_a_tree_is_kept_and_carried_on(dd, board):
     assert not decide.delete(dd, other["id"], tid)
     decide.drop_board(dd, board["id"])
     assert decide.load(dd) == []
+
+
+def test_an_older_copy_does_not_undo_a_newer_one(dd, board):
+    tid, bid = ulid(), board["id"]
+    first = decide.put(dd, bid, tid, {"goal": "g", "steps": [step()]})
+    second = decide.put(dd, bid, tid, {"goal": "g", "steps": [step(), step("Two?")], "updated": first["updated"]})
+    assert second["updated"] != first["updated"]
+    with pytest.raises(decide.Changed):
+        decide.put(dd, bid, tid, {"goal": "g", "steps": [], "updated": first["updated"]})
+    assert len(decide.load(dd)[0]["steps"]) == 2
+    decide.delete(dd, bid, tid)
+    with pytest.raises(decide.Changed):              # deleted there: it does not come back
+        decide.put(dd, bid, tid, {"goal": "g", "steps": [], "updated": second["updated"]})
 
 
 def test_a_damaged_file_is_kept_aside(dd, board):
@@ -179,7 +192,7 @@ def test_trees_travel_in_a_backup(dd, board, tmp_path):
     create_backup(dd, out)
     fresh = DataDir(tmp_path / "fresh").ensure()
     restore_backup(fresh, out)
-    kept = decide.listing(fresh, board["id"])[0]
+    kept = decide.listing(fresh)[0]
     # restoring over the board keeps a tree made since, and drops one that is not a tree
     later = ulid()
     decide.put(dd, board["id"], later, {"goal": "later", "steps": []})
@@ -187,6 +200,53 @@ def test_trees_travel_in_a_backup(dd, board, tmp_path):
     assert {t["id"] for t in decide.load(dd)} == {tid, later}
     assert decide.restore(dd, [{"id": ulid(), "board": board["id"]}, "x"], replace=True) == 0
     assert kept["result"]["ticked"] == [1] and kept["result"]["cards"][0]["id"] == "C" * 26
+
+
+# ------------------------------------------------- What if: a second path --
+
+RESULT = {"title": "T", "recommendation": "R", "first_steps": ["a"]}
+
+
+def two(at=1, **kw):
+    """A tree with two paths that part at its second question."""
+    return {"goal": "Buy a car", "steps": [step(), step("How long?", "Until it dies"), step("Who?", "Me")],
+            "result": RESULT, "other": {"at": at, "left": True, "result": RESULT, "steps": [
+                step("Changed?", "By the page"), step("How long?", "Two years"), step("Sell?", "Fast")], **kw}}
+
+
+def test_a_second_path_is_kept_beside_the_first(dd, board):
+    tid = ulid()
+    decide.put(dd, board["id"], tid, {**two(), "chosen": True, "compare": {"depends": "how long you keep it"}})
+    got = decide.listing(dd)[0]
+    assert [s["answer"] for s in got["other"]["steps"]] == ["No time", "Two years", "Fast"], "what they share is one"
+    assert got["other"]["left"] and got["chosen"] and got["compare"]["depends"] == "how long you keep it"
+    assert got["board_title"] == board["title"] and got["saved"] is False
+    # unfinished: nothing to compare or choose yet
+    half = decide.clean_tree(board["id"], tid, {**two(result=None), "chosen": True, "compare": {"depends": "x"}})
+    assert half["other"] and half["compare"] is None and half["chosen"] is False
+
+
+@pytest.mark.parametrize("other", [two(at=0)["other"], two(at=3)["other"], two(at=True)["other"], two(at=-1)["other"],
+                                   "x", None, two(steps=[])["other"]])
+def test_a_second_path_that_parts_nowhere_is_dropped(board, other):
+    data = {**two(), "other": other}
+    if isinstance(other, dict) and other["at"] == 0:
+        other["steps"][0]["answer"] = "No time"          # the same answer: not another path
+    assert decide.clean_tree(board["id"], ulid(), data)["other"] is None
+
+
+def test_a_comparison_says_only_what_differs():
+    got = decide.clean_compare({"depends": "It depends on you.", "differ": [
+        {"what": "Price", "a": "Low", "b": "low"}, {"what": "Look for", "a": "x", "b": "y"}, {"what": "look for", "a": "1", "b": "2"}, "z"], "same": ["s", None, "s"]})
+    assert got == {"depends": "you", "differ": [{"what": "Look for", "a": "x", "b": "y"}], "same": ["s"]}
+    assert decide.clean_compare({"same": ["s"]}) is None and decide.clean_compare([]) is None
+
+
+def test_the_model_is_shown_both_paths():
+    m = Says("nonsense", {"depends": "time"})
+    a, b = {"answer": "Long", "result": RESULT}, {"answer": "Short", "result": {**RESULT, "title": "U"}}
+    assert decide.compare(m, "g", [step("How long?")], a, b)["depends"] == "time"
+    assert "A (answered: Long)\nT" in m.asked[0] and "B (answered: Short)\nU" in m.asked[0]
 
 
 # ---------------------------------------------------------------- routes --
@@ -205,8 +265,29 @@ def test_the_whole_way_through(client, board, cards):  # noqa: F811
     assert len(end["cards"]) == 1 and end["cards"][0]["id"] in cards.values()
     tid = ulid()
     assert client.put(f"{url}/{tid}", headers=H, json={"goal": "g", "steps": steps, "result": end}).status_code == 200
-    assert client.get(url, headers=H).json()["trees"][0]["result"]["title"] == "Start small"
+    assert client.get("/api/decisions", headers=H).json()["trees"][0]["result"]["title"] == "Start small"
     assert client.delete(f"{url}/{tid}", headers=H).json() == {"deleted": True}
+
+
+def test_two_paths_are_compared(client, board, cards):  # noqa: F811
+    url = f"/api/boards/{board['id']}/decisions/compare"
+    a, b = {"answer": "Long", "result": RESULT}, {"answer": "Short", "result": RESULT}
+    got = client.post(url, headers=H, json={"goal": "g", "steps": [step()], "a": a, "b": b})
+    assert got.status_code == 200, got.text
+    assert got.json() == {"depends": "how long you keep it", "same": ["Set a top price"],
+                          "differ": [{"what": "Look for", "a": "History", "b": "Demand"}]}
+    for bad in ({"a": a}, {"a": a, "b": {"answer": "Short"}}, {"a": a, "b": b, "steps": []}):
+        assert client.post(url, headers=H, json={"goal": "g", "steps": [step()], **bad}).status_code == 400
+
+
+def test_a_saved_tree_is_not_saved_once_its_group_is_undone(client, board, cards):  # noqa: F811
+    tid, group = ulid(), next(iter(cards.values()))
+    client.put(f"/api/boards/{board['id']}/decisions/{tid}", headers=H, json={"goal": "g", "steps": [], "group": group})
+    saved = lambda: client.get("/api/decisions", headers=H).json()["trees"][0]["saved"]  # noqa: E731
+    assert saved() is True
+    client.post(f"/api/boards/{board['id']}/ops", headers=H, json={"envelopes": [
+        {"opId": ulid(), "op": {"kind": "node.delete", "ids": [group]}}]})
+    assert saved() is False
 
 
 def test_bad_requests_are_said(client, board):  # noqa: F811

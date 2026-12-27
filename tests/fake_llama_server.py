@@ -107,6 +107,10 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(system, str) and system.startswith("You check one question"):
             m = re.search(r"^(\d+)\. Bad fit$", texts, re.M)
             pieces, slow = [("content", json.dumps({"bad": [int(m.group(1))] if m else []}))], False
+        if isinstance(system, str) and system.startswith("You compare two recommendations"):
+            pieces, slow = [("content", json.dumps({"depends": "It depends on how long you keep it.",
+                "differ": [{"what": "Look for", "a": "History", "b": "Demand"}, {"what": "Price", "a": "Low", "b": "low"}],
+                "same": ["Set a top price"]}))], False
         if isinstance(system, str) and system.startswith("You read a person's GOAL"):
             pieces = [("content", json.dumps({"title": "Start small", "recommendation": "Do the small thing first.",
                 "summary": "You care about cost.", "because": [{"step": 1, "why": "It costs least."},

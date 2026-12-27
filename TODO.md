@@ -20,7 +20,8 @@ the owner; a picture of the board holds every card when zoomed (§92);
 a card is written as it will look: TipTap
 editor, named colours, callouts and table looks (§94); Beautify adds that
 look with the words unchanged, for one card or a selection (§95);
-a decision tree from a goal to a recommendation (§96);
+a decision tree from a goal to a recommendation (§96), what would change it
+(§97), and a window of its own with "What if" (§98);
 next: the rest of D.
 
 ---
@@ -49,7 +50,7 @@ next: the rest of D.
   nothing out (§78), one run in three still called a date "future" from the
   card's own words. Worth a few more runs on richer cards before deciding.
 
-## D3. Decision tree - what is left (from §96)
+## D3. Decision tree - what is left (from §96-98)
 
 - **Test it with the real model.** Needs about 10 GB of free memory. Four
   goals of five questions each: the questions follow the path, none repeats,
@@ -57,10 +58,10 @@ next: the rest of D.
   whether the check sends back too much. Done when at least 22 of 25
   questions are good - otherwise split the question and its answers into
   two steps.
-- **A window of its own for decisions, with "What if"** (asked 27 Dec 2026):
-  every decision in one list, not tied to one board; at an earlier question a
-  second answer keeps the first path, and both recommendations are compared.
-  Drawn; waits for the owner's approval.
+  The comparison of two paths (§98) belongs to the same test: does "It
+  depends on" name what really decides, and are the differences real?
+- **Two windows on one board** (from §98): only a saved decision and undo are
+  told to the other window. To decide whether every edit should be.
 - **The experts nearer the board, in the board's look** (asked 27 Dec 2026).
   From a board they are a page, a button and a choice away, in a black 3D
   world; the board's chat bar has neither the experts nor the microphone.

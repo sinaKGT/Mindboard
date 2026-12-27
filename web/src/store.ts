@@ -176,13 +176,19 @@ function persistOutbox(boardId: string) {
   try { sessionStorage.setItem(OUTBOX_KEY, JSON.stringify({ boardId, outbox })) } catch { /* ignore */ }
 }
 
+/** saves sent and not yet answered */
+let flying = 0
+const unsaved = () => flying > 0 || outbox.length > 0
+
 async function flush(boardId: string) {
   if (!outbox.length) return
   const batch = outbox
   outbox = []
+  flying++
   try {
-    const res = await api.ops(boardId, batch)
-    useStore.setState({ revision: res.revision, saving: false })
+    const res = await api.ops(boardId, batch).finally(() => { flying-- })
+    // saves can overlap: the first one back does not mean everything is in
+    useStore.setState((s) => ({ revision: Math.max(s.revision, res.revision), saving: unsaved() }))
     if (res.rejected.length) {
       useStore.getState().say(`the server refused ${res.rejected.length} change(s)`, true)
     }
@@ -211,6 +217,42 @@ export function flushNow() {
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeunload', flushNow)
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushNow() })
+}
+
+// Two windows can show one board: Decisions has a window of its own (DESIGN.md
+// 98). What it saves to a board is told to the others, which read it again.
+const windows = typeof BroadcastChannel === 'undefined' || typeof window === 'undefined'
+  ? null : new BroadcastChannel('mindboard')
+
+/** wait until everything is saved, then tell the other windows */
+export async function tellWindows(boardId: string) {
+  flushNow()
+  for (let i = 0; i < 100 && unsaved(); i++) await new Promise((r) => setTimeout(r, 100))
+  windows?.postMessage({ board: boardId })
+}
+
+if (windows) {
+  windows.onmessage = async (e) => {
+    const id = e.data?.board
+    // this window's own unsaved work first: reading the board again would drop it
+    for (let i = 0; i < 20 && useStore.getState().boardId === id; i++) {
+      if (!unsaved()) {
+        const g = await api.graph(id).catch(() => null)
+        const s = useStore.getState()
+        if (!g || s.boardId !== id) return
+        // an edit saved while the board was being read is newer than what was read
+        if (!unsaved() && g.revision >= s.revision) {
+          const nodes = Object.fromEntries(g.nodes.map((n) => [n.id, n]))
+          const gone = s.path.findIndex((p) => !nodes[p])
+          useStore.setState({ board: g.board, revision: g.revision, nodes,
+            edges: Object.fromEntries(g.edges.map((x) => [x.id, x])),
+            ...(gone >= 0 ? { path: s.path.slice(0, gone) } : {}) })
+          return
+        }
+      }
+      await new Promise((r) => setTimeout(r, 500))
+    }
+  }
 }
 
 // ----------------------------------------------------------------- store -- //
@@ -297,6 +339,7 @@ export const useStore = create<Store>()((set, get) => ({
     if (!batch) return
     set({ undoStack: undoStack.slice(0, -1) })
     get().run(batch, 'undoing')
+    void tellWindows(get().boardId!)
   },
 
   redo() {
@@ -305,6 +348,7 @@ export const useStore = create<Store>()((set, get) => ({
     if (!batch) return
     set({ redoStack: redoStack.slice(0, -1) })
     get().run(batch, 'redoing')
+    void tellWindows(get().boardId!)
   },
 
   enter(metaId) { set({ path: [...get().path, metaId] }) },

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from . import retrieve
+from .boards import board_meta, conn_for
 from .db import now
 from .paths import DataDir
 from .search_index import card_words
@@ -33,7 +34,8 @@ CARDS = 6                # of the person's own cards shown to the model
 CARD_CHARS = 300
 ASK_SECONDS = 40.0
 CHECK_SECONDS = 12.0
-END_SECONDS = 75.0
+END_SECONDS = 75
+COMPARE_SECONDS = 40.0
 
 ASK = """You help a person think a goal through, one question at a time, as a decision tree.
 You are given the GOAL and the PATH so far: each question asked and the answer the person chose.
@@ -91,6 +93,21 @@ Reply with JSON only:
   one answer; it calls one thing the cause of another without the person
   saying so; it goes against the path."""
 
+COMPARE = """You compare two recommendations, A and B, that a person got from one GOAL by
+answering one question in two ways.
+
+Reply with JSON only:
+{"depends": "...", "differ": [{"what": "...", "a": "...", "b": "..."}], "same": ["..."]}
+
+- depends: what choosing between A and B depends on, in at most 10 words,
+  ending the sentence "It depends on ...", said to the person as "you".
+- differ: 1 or 2 points where A and B ask for different things. "what": the
+  point in at most 3 words; "a" and "b": what each says, at most 10 words.
+  Not their first step or what could go wrong: those are shown already.
+- same: up to 3 things both A and B advise. [] when they share none.
+
+Say only what A and B say. Never say which of them is better."""
+
 END = """You read a person's GOAL and the PATH of questions and answers that led here,
 and recommend what to do.
 
@@ -118,6 +135,10 @@ Reply with JSON only, no other text:
   Do not invent prices, statistics or product names."""
 
 _lock = threading.RLock()    # reading too: Windows will not replace a file being read
+
+
+class Changed(Exception):
+    """This copy of the tree is older than the one kept."""
 
 
 class DecideError(ValueError):
@@ -184,9 +205,20 @@ def clean_steps(v) -> list[dict]:
     return out
 
 
-def listing(dd: DataDir, board: str) -> list[dict]:
-    return sorted((t for t in load(dd) if t.get("board") == board),
-                  key=lambda t: t.get("updated", ""), reverse=True)
+def listing(dd: DataDir) -> list[dict]:
+    """Every tree, the last touched first, each with its board's name and
+    whether its group is still on that board - an undo takes it off again."""
+    out, names = [], {}
+    for t in sorted(load(dd), key=lambda t: t.get("updated", ""), reverse=True):
+        bid = t.get("board", "")
+        if bid not in names:
+            names[bid] = board_meta(dd, bid)
+        if names[bid] is None:
+            continue
+        saved = bool(t.get("group")) and conn_for(dd, bid).execute(
+            "SELECT 1 FROM node WHERE id=?", (t["group"],)).fetchone() is not None
+        out.append({**t, "board_title": names[bid]["title"], "saved": saved})
+    return out
 
 
 def put(dd: DataDir, board: str, tid: str, data: dict) -> dict:
@@ -197,21 +229,55 @@ def put(dd: DataDir, board: str, tid: str, data: dict) -> dict:
         old = next((t for t in trees if t["id"] == tid), None)
         if old is not None and old.get("board") != board:
             raise DecideError("that tree belongs to another board")
+        # two windows can have it open: an older copy must not undo the newer one
+        seen = data.get("updated")
+        if seen and (old is None or old.get("updated") != seen):
+            raise Changed("it was changed in another window")
+        if old is not None:
+            tree["updated"] = _later(old.get("updated", ""), tree["updated"])
         _save(dd, [t for t in trees if t["id"] != tid] + [tree])
     return tree
+
+
+def _later(old: str, new: str) -> str:
+    """A time after the last one, even for several saves in one second."""
+    return new if new > old else old + "+"
 
 
 def clean_tree(board: str, tid: str, data: dict) -> dict:
     if not re.fullmatch(r"[0-9A-Za-z]{26}", tid):
         raise DecideError("that is not a tree's id")
-    nxt, result = data.get("next"), data.get("result")
-    return {"id": tid, "board": board, "goal": clean_goal(data.get("goal")),
-            "steps": clean_steps(data.get("steps")),
-            # the question already waiting, so carrying on needs no model
-            "next": clean_question(nxt, [], least=0) if isinstance(nxt, dict) else None,
-            "result": keep_result(result) if isinstance(result, dict) else None,
+    path = clean_path(data)
+    other = clean_other(data.get("other"), path["steps"])
+    two = other is not None and path["result"] is not None and other["result"] is not None
+    return {"id": tid, "board": board, "goal": clean_goal(data.get("goal")), **path,
+            "other": other,
+            "compare": clean_compare(data.get("compare")) if two else None,
+            "chosen": two and data.get("chosen") is True,     # one of the two was chosen
             "group": _str(data.get("group"), 26) or None,     # where it was saved on the board
             "updated": now()}
+
+
+def clean_path(data: dict) -> dict:
+    nxt, result = data.get("next"), data.get("result")
+    return {"steps": clean_steps(data.get("steps")),
+            # the question already waiting, so carrying on needs no model
+            "next": clean_question(nxt, [], least=0) if isinstance(nxt, dict) else None,
+            "result": keep_result(result) if isinstance(result, dict) else None}
+
+
+def clean_other(got, steps: list[dict]) -> Optional[dict]:
+    """The second path of a "What if" (DESIGN.md 98): where it leaves the
+    first (at), which side it is drawn on, and its own steps. It shares the
+    steps before `at`, and gives another answer to that one question."""
+    if not isinstance(got, dict):
+        return None
+    at, path = got.get("at"), clean_path(got)
+    if (not isinstance(at, int) or isinstance(at, bool) or not 0 <= at < min(len(steps), len(path["steps"]))
+            or path["steps"][at]["answer"] == steps[at]["answer"]):
+        return None
+    path["steps"] = steps[:at] + path["steps"][at:]
+    return {"at": at, "left": got.get("left") is True, **path}
 
 
 def delete(dd: DataDir, board: str, tid: str) -> bool:
@@ -463,6 +529,62 @@ def finish(model, goal: str, steps: list[dict], cards: list[dict],
         result = clean_result(got, steps, cards)
         if result:
             return result
+        if why in ("stopped", "took too long"):
+            break
+    raise _fail(why)
+
+
+# ----------------------------------------------- two paths side by side --
+
+def clean_compare(got) -> Optional[dict]:
+    """What two paths share and where they differ; None when it says neither."""
+    if not isinstance(got, dict):
+        return None
+    depends = re.sub(r"^it depends on\s+", "", _str(got.get("depends"), 120), flags=re.I).rstrip(".")
+    differ = []
+    for d in got.get("differ") if isinstance(got.get("differ"), list) else []:
+        d = d if isinstance(d, dict) else {}
+        what, a, b = _str(d.get("what"), 40), _str(d.get("a"), 140), _str(d.get("b"), 140)
+        if what and a and b and a.lower() != b.lower() and what.lower() not in {x["what"].lower() for x in differ}:
+            differ.append({"what": what, "a": a, "b": b})
+    same = list(dict.fromkeys(s for s in (_str(x, 160) for x in (
+        got.get("same") if isinstance(got.get("same"), list) else [])) if s))
+    if not depends and not differ:
+        return None
+    return {"depends": depends, "differ": differ[:2], "same": same[:3]}
+
+
+def clean_pair(steps: list[dict], body: dict) -> tuple[dict, dict]:
+    """The two sides to compare: the answer each gave to the last of `steps`,
+    the question where they part, and what each led to."""
+    out = []
+    for side in (body.get("a"), body.get("b")):
+        side = side if isinstance(side, dict) else {}
+        answer = _str(side.get("answer"), 300)
+        result = keep_result(side["result"]) if isinstance(side.get("result"), dict) else None
+        if not steps or not answer or result is None:
+            raise DecideError("finish both paths first")
+        out.append({"answer": answer, "result": result})
+    return out[0], out[1]
+
+
+def _said_result(name: str, answer: str, r: dict) -> str:
+    return "\n".join([f"{name} (answered: {answer})", r["title"], r["recommendation"],
+                      "First steps: " + "; ".join(r["first_steps"])])
+
+
+def compare(model, goal: str, steps: list[dict], a: dict, b: dict,
+            stop: Optional[Callable[[], bool]] = None) -> dict:
+    """Two finished paths set side by side: `a` and `b` each have the answer
+    given where they part, and the result. Called with the slot held."""
+    shown = "\n\n".join([f"GOAL\n{goal}", f"THE QUESTION\n{steps[-1]['question']}",
+                         _said_result("A", a["answer"], a["result"]), _said_result("B", b["answer"], b["result"])])
+    why = ""
+    for _ in range(2):
+        got, why = json_reply(model, COMPARE, shown, 400, COMPARE_SECONDS, stop=stop)
+        out = clean_compare(got)
+        if out:
+            return out
         if why in ("stopped", "took too long"):
             break
     raise _fail(why)

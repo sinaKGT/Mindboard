@@ -3,7 +3,7 @@ import type { Tree } from './api'
 import { resultText, treeOps } from './decideBoard'
 
 const tree: Tree = {
-  id: '0'.repeat(26), goal: 'Lose weight', next: null, group: null,
+  id: '0'.repeat(26), board: 'B', goal: 'Lose weight', next: null, group: null, other: null, compare: null, chosen: false,
   steps: [
     { question: 'What stops you?', options: ['No time'], answer: 'No time', own: false, dx: 0 },
     { question: 'When?', options: [], answer: 'In the evening', own: true, dx: 9 },
@@ -28,6 +28,21 @@ describe('a tree saved to the board', () => {
     expect(inside[2].content.text).toBe('In the evening')
     expect(edges.map((e) => [e.source, e.target, e.label])).toEqual([
       [inside[0].id, inside[1].id, 'then'], [inside[1].id, inside[2].id, 'then'], [inside[2].id, inside[3].id, 'so']])
+  })
+
+  it('puts two paths side by side until one is chosen', () => {
+    const short = { ...tree.steps[1], answer: 'At | lunch' }
+    const two: Tree = { ...tree, other: { at: 1, left: true, next: null, steps: [tree.steps[0], short, tree.steps[1]],
+      result: { ...tree.result!, title: 'Order first', first_steps: ['Read the menu'] } }, compare: { depends: 'your evenings', differ: [], same: ['Water'] } }
+    const titles = (t: Tree) => treeOps(t, [0, 0], null, () => true).ops.flatMap((o) => (o.kind === 'node.create' ? [o.node] : []))
+    const all = titles(two)
+    expect(all.map((n) => n.title)).toEqual(['Lose weight', 'Lose weight', 'What stops you?', 'When?', 'When?', 'Order first',
+      'When?', 'Cook once', 'It depends on your evenings'])
+    expect(all[3].pos[0]).toBeLessThan(all[6].pos[0])
+    expect(all[8].content.text).toContain('|  | At \\| lunch | In the evening |')
+    const labels = treeOps(two, [0, 0], null, () => true).ops.flatMap((o) => (o.kind === 'edge.create' ? [o.edge.label] : []))
+    expect(labels).toEqual(['then', 'then', 'then', 'so', 'then', 'so', 'compared', 'compared'])
+    expect(titles({ ...two, chosen: true }).map((n) => n.title)).not.toContain('Order first')
   })
 
   it('writes the recommendation from what exists only', () => {

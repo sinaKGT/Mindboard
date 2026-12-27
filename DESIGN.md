@@ -4908,3 +4908,51 @@ Checked with a stand-in model, not the local one: whether the local model
 names a choice that really matters is part of the test still owed (§96).
 
 397 tests, and 40 of the interface.
+
+
+## 98. A window for decisions, and "What if" (2026-12-27)
+
+The decision tree lay over one board, showed that board's decisions only, and
+changing an earlier answer threw the first path away. The owner asked for a
+separate window for decisions, and approved the drawing.
+
+- **A page of its own**, `#/decisions`, or `#/decisions/<board>` in that
+  board's colours. The board's button opens it in another window, always the
+  same one, so the board stays where it is; the first page has a button too.
+  If the browser will not open a window, it opens in this one. Every
+  decision of every board is in one list, with a line on how far it is. A new
+  one still draws on the cards of one board, chosen under the goal.
+- **What if.** Another answer to an earlier question starts a second path
+  beside the first, which goes quiet and is kept with its recommendation.
+  Two paths at most; the page says beforehand which path a third would
+  replace. The tree keeps the path being followed and the `other` one, with
+  the question where they part and the side it is drawn on, so going from
+  one to the other moves nothing. The rules are in `decidePaths.ts`, apart
+  from the page, and tested there.
+- **Compared.** With both finished, one short model call (40 seconds at most)
+  says what choosing between them depends on, one or two points where they
+  differ, and what both advise. What could go wrong and the first step are
+  taken from the two recommendations by code, so the comparison stands
+  without the model, and rows where both say the same are left out. It
+  does not say which is better: the two buttons are alike.
+- **Saved to the board** as one group: both paths side by side, both
+  recommendations and the comparison as a table, or only the path chosen.
+- **Two windows, one board.** A save or an undo is told to the other windows,
+  which read the board again once their own edits are in. An older copy of a
+  decision is refused, and the window shows the newer one.
+- **Entering a group** far from the view showed an empty board: cards out of
+  view are not drawn, so the view had no sizes to fit. The place now comes
+  from the cards themselves first. This was so for every group.
+
+An independent review found eight faults and some small ones, all fixed. The
+worst: an edit saved while the board was being read again vanished from the
+window; pressing Save twice made two groups; and once both paths were saved,
+the one then chosen could not be. The lost edits were shown on the real store
+with a slow server, before and after. The page was looked at with a stand-in
+model on a desktop, a tablet and a phone, in the dark and light colours.
+
+Not done: the comparison with the real model, along with the test still owed
+(§96). Other edits, apart from saving a decision and undo, are still not told
+to a second window on the same board.
+
+410 tests, and 46 of the interface.

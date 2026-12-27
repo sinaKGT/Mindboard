@@ -46,9 +46,17 @@ export interface TreeResult {
   hinge?: { step: number; if: string; then: string } | null
   risk?: string
 }
-export interface Tree {
-  id: string; goal: string; steps: TreeStep[]; next: TreeQuestion | null
-  result: TreeResult | null; group: string | null
+export interface TreePath { steps: TreeStep[]; next: TreeQuestion | null; result: TreeResult | null }
+export interface TreeCompare { depends: string; differ: { what: string; a: string; b: string }[]; same: string[] }
+export interface Tree extends TreePath {
+  id: string; board: string; goal: string; group: string | null
+  /** a second path, kept beside this one, and the two compared (DESIGN.md 98; decidePaths.ts) */
+  other: (TreePath & { at: number; left: boolean }) | null
+  compare: TreeCompare | null; chosen: boolean
+  /** said by the server when it lists them */
+  board_title?: string; saved?: boolean
+  /** when it was last saved; sent back, so an older copy is refused */
+  updated?: string
 }
 
 async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -90,7 +98,7 @@ const apiCore = {
   placeBoard: (board: string, group: string | null) =>
     req<Home>('/home/place', { method: 'POST', body: JSON.stringify({ board, group }) }),
 
-  trees: (board: string) => req<{ trees: Tree[] }>(`/boards/${board}/decisions`).then((r) => r.trees),
+  trees: () => req<{ trees: Tree[] }>('/decisions').then((r) => r.trees),
   keepTree: (board: string, t: Tree) =>
     req<Tree>(`/boards/${board}/decisions/${t.id}`, { method: 'PUT', body: JSON.stringify(t) }),
   dropTree: (board: string, id: string) =>
@@ -99,6 +107,9 @@ const apiCore = {
     req<TreeQuestion>(`/boards/${board}/decisions/next`, { method: 'POST', body: JSON.stringify({ goal, steps, run }) }),
   finishTree: (board: string, goal: string, steps: TreeStep[], run: string) =>
     req<TreeResult>(`/boards/${board}/decisions/finish`, { method: 'POST', body: JSON.stringify({ goal, steps, run }) }),
+  compareTree: (board: string, goal: string, steps: TreeStep[], a: { answer: string; result: TreeResult },
+                b: { answer: string; result: TreeResult }, run: string) =>
+    req<TreeCompare>(`/boards/${board}/decisions/compare`, { method: 'POST', body: JSON.stringify({ goal, steps, a, b, run }) }),
   stopTree: (board: string, run: string) =>
     req<{ stopped: boolean }>(`/boards/${board}/decisions/stop`, { method: 'POST', body: JSON.stringify({ run }), keepalive: true }),
 

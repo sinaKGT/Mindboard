@@ -351,6 +351,9 @@ export function Launcher({ onImport }: { onImport: () => void }) {
               <Icon name="ask" size={14} /> Experts
             </button>
           )}
+          <button className="btn" onClick={() => { location.hash = '#/decisions' }} title="Decisions">
+            <Icon name="tree" size={14} /> Decisions
+          </button>
           <button className="btn" onClick={onImport}
             title="Import or restore">
             <Icon name="upload" size={14} /> Import

@@ -2,7 +2,7 @@
  *  here, and the canvas keeps its chrome-free surface. */
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { autoLayout, jumpToNode, wrapSelection } from './actions'
+import { autoLayout, jumpToNode, openDecisions, wrapSelection } from './actions'
 import { api } from './api'
 import { backUp } from './backup'
 import { Icon } from './icons'
@@ -46,7 +46,7 @@ export function Palette({ onImport }: { onImport: () => void }) {
         { id: 'layout', label: 'Tidy this level', hint: 'Ctrl+L', group: 'Canvas',
           run: () => autoLayout(currentParent(s.path)) },
         { id: 'decide', label: 'Make a decision', group: 'Canvas',
-          run: () => setUI('deciding', true) },
+          run: () => openDecisions(board.id) },
         { id: 'minimap', label: 'Toggle minimap', group: 'Canvas',
           run: () => setUI('minimap', !useUI.getState().minimap) },
         { id: 'theme', label: 'Theme and colours', group: 'Canvas',
