@@ -57,6 +57,15 @@ next: the rest of D.
   whether the check sends back too much. Done when at least 22 of 25
   questions are good - otherwise split the question and its answers into
   two steps.
+- **A window of its own for decisions, with "What if"** (asked 27 Dec 2026):
+  every decision in one list, not tied to one board; at an earlier question a
+  second answer keeps the first path, and both recommendations are compared.
+  Drawn; waits for the owner's approval.
+- **The experts nearer the board, in the board's look** (asked 27 Dec 2026).
+  From a board they are a page, a button and a choice away, in a black 3D
+  world; the board's chat bar has neither the experts nor the microphone.
+  To draw next: choose who answers and speak from the board's own chat bar,
+  and an Experts page in the board's look.
 - **The interface's faint text is hard to read**: `--mb-text-faint` is about
   3:1 on white and 2.6:1 on dark, below the 4.5:1 for small text. The
   decision page does not use it.
