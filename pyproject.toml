@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mindboard"
-version = "2.1.0"
+version = "2.1.1"
 description = "Map your mind to a board. A local-first multimodal graph canvas."
 readme = "README.md"
 requires-python = ">=3.10"
