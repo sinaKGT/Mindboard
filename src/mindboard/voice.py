@@ -3,7 +3,7 @@
 Kokoro-82M (Apache-2.0) through kokoro-onnx 0.6.1 (MIT), on the processor
 with onnxruntime - so it never takes graphics memory from the 9B, and speaks
 faster than real time. Its pronunciation step uses espeak-ng and phonemizer,
-which are GPL-3.0: fine to run, but not something Mindboard (MIT) should
+which are GPL-3.0: fine to run, but not something Mindboard (Apache-2.0) should
 ship, so the voice is an optional extra, installed only by `mindboard ai
 voice`, never a core dependency. Like every model, its files are pinned -
 exact address, size and SHA-256 - and nothing is sent anywhere: speech is

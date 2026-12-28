@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  Local-first &nbsp;·&nbsp; No account &nbsp;·&nbsp; No cloud &nbsp;·&nbsp; No telemetry &nbsp;·&nbsp; MIT
+  Local-first &nbsp;·&nbsp; No account &nbsp;·&nbsp; No cloud &nbsp;·&nbsp; No telemetry &nbsp;·&nbsp; Apache 2.0
 </p>
 
 <p align="center">
@@ -426,4 +426,4 @@ Design and architecture: [DESIGN.md](DESIGN.md).
 
 ## License
 
-MIT.
+[Apache License 2.0](LICENSE). Copyright 2026 Sina Khoshgoftar.
