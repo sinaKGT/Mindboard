@@ -4,7 +4,7 @@ Mindboard is a local-first mind-map canvas with a chat over your own notes:
 boards of cards and links, answered by local models (llama.cpp: Qwen3.5 chat +
 vision, Qwen3 embedding and reranker). Nothing leaves the computer.
 
-- **Why things are the way they are:** `DESIGN.md`, numbered sections §1–§99.
+- **Why things are the way they are:** `DESIGN.md`, numbered sections §1–§100.
   Read the sections for the area you touch before changing it, and add a new
   section for every change of substance (see "Writing a DESIGN.md section").
 - **How it fits together, workflow by workflow:** `docs/architecture.md`

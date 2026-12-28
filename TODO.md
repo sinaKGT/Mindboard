@@ -23,6 +23,7 @@ look with the words unchanged, for one card or a selection (§95);
 a decision tree from a goal to a recommendation (§96), what would change it
 (§97), and a window of its own with "What if" (§98);
 experts and the voice in the board's chat (§99);
+a README of one screen with a real picture (§100);
 next: the rest of D.
 
 ---

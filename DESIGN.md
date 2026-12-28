@@ -5011,3 +5011,29 @@ Not done: an expert's answer in the chat with the real model, and a person's
 own voice through a real microphone. Then what becomes of the Experts page.
 
 412 tests, and 63 of the interface.
+
+## 100. A README of one screen (2026-12-28)
+
+The README had grown to more than four hundred lines, a whole manual under a
+black picture of the welcome page. The owner asked for a beautiful picture of
+the real thing, and then for nearly everything else to go: what it is, how to
+install it, and nothing more.
+
+The picture (`assets/mindboard.png`) is made of three photographs of the
+running program: a board, an expert's answer in the board's chat, and a
+finished decision. Two others were drawn and not chosen: the name written in
+nine linked cards above the board, and one large window on soft colours. The
+screens are real; the notes, the answer and the decision in them were written
+for the picture, not by the model.
+
+Under it stand one line saying what Mindboard is, one sentence to give to an
+AI agent (it points at `AGENTS.md`, which holds the whole procedure), and four
+steps for a person. The old text - keys and gestures, backing up, commands,
+developing - is in the history of the repository, last at commit fa38b42. The
+keys are also in the bottom-left corner of every board, and the menu names
+what it can do.
+
+Not done: a guide to take the place of the old text, should people ask for
+one.
+
+412 tests, and 63 of the interface, as before: no code changed.
