@@ -172,7 +172,8 @@ def test_a_stop_ends_the_run_between_steps(dd, rag):
                      "first finding", stop_after=2)
     evs = run(dd, rag, model)
     steps = [(e["i"], e["status"]) for e in evs if e["event"] == "step"]
-    assert steps == [(0, "running"), (0, "stopped")], "the second step never starts"
+    # running twice: as it looks, then with how many cards it reads (DESIGN.md 99)
+    assert steps == [(0, "running"), (0, "running"), (0, "stopped")], "the second step never starts"
     assert evs[-1]["event"] == "done" and evs[-1]["stopped"] and evs[-1]["answer"] == ""
     assert len(model.asked) == 2, "nothing is asked after the Stop"
 
@@ -199,6 +200,6 @@ def test_the_endpoint_streams_the_plan_and_holds_the_model(dd, rag, monkeypatch)
                      json={"question": "Which architecture?"})
     assert res.status_code == 200, res.text
     names = [b.split("\n")[0].removeprefix("event: ") for b in res.text.strip().split("\n\n")]
-    assert names[0] == "plan" and names.count("step") == 4 and "context" in names and names[-1] == "done"
+    assert names[0] == "plan" and names.count("step") == 6 and "context" in names and names[-1] == "done"
     assert seen_held == [True] * 4, "every call of the run happens with the model held"
     assert not model._asking.locked(), "and it is let go at the end"

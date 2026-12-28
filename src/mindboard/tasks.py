@@ -149,10 +149,11 @@ class Tools:
         return out
 
 
-def json_reply(model, system: str, prompt: str, max_tokens: int, seconds: float) -> tuple[dict, str]:
+def json_reply(model, system: str, prompt: str, max_tokens: int, seconds: float,
+               stop: Optional[Callable[[], bool]] = None) -> tuple[dict, str]:
     """A JSON object from the model, inside a run that already holds it - and
     what went wrong, if anything. Cut off past `seconds`: the reply is hung up,
-    so llama-server stops writing it."""
+    so llama-server stops writing it; so is one whose page has gone (`stop`)."""
     reply, deadline = [], time.time() + seconds
     stream = model.stream([{"role": "system", "content": system}, {"role": "user", "content": prompt}],
                           max_tokens=max_tokens, think=False, temperature=0.1, hold=False)
@@ -161,6 +162,8 @@ def json_reply(model, system: str, prompt: str, max_tokens: int, seconds: float)
             if ev["type"] == "text":
                 reply.append(ev["text"])
             elif ev["type"] == "done" and ev.get("stopped"):
+                return {}, "stopped"
+            if stop is not None and stop():
                 return {}, "stopped"
             if time.time() > deadline:
                 return {}, "took too long"

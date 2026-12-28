@@ -8,6 +8,12 @@ const Welcome = lazy(() => import('./experts/Welcome').then((m) => ({ default: m
     if (!sessionStorage.getItem('mb_reloaded')) { sessionStorage.setItem('mb_reloaded', '1'); location.reload() }
     throw err
   }))
+// the Decisions page, at #/decisions or #/decisions/<board> (DESIGN.md 98)
+const Decide = lazy(() => import('./Decide').then((m) => ({ default: m.Decide }))
+  .catch((err) => {
+    if (!sessionStorage.getItem('mb_reloaded')) { sessionStorage.setItem('mb_reloaded', '1'); location.reload() }
+    throw err
+  }))
 // the Experts page brings three.js: loaded only when it is opened
 // (after an update, a tab still open asks for the old build's file: reload once to get the new one)
 const ExpertsPage = lazy(() => import('./experts/ExpertsPage').then((m) => ({ default: m.ExpertsPage }))
@@ -56,7 +62,7 @@ export default function App() {
     // that opened it (DESIGN.md 44); the other pages keep their place
     const h = location.hash
     const back = sessionStorage.getItem('mb_xp_return') ? '#/experts' : '#/boards'
-    const want = boardId ? `#/b/${boardId}` : (h === '#/experts' || h === '#/boards' || h === '' || h === '#/'
+    const want = boardId ? `#/b/${boardId}` : (h === '#/experts' || h === '#/boards' || h.startsWith('#/decisions') || h === '' || h === '#/'
       ? (h === '#/' ? '' : h) : back)
     if (location.hash !== want) {
       if (boardId && !/^#\/b\//.test(location.hash)) {
@@ -110,6 +116,7 @@ export default function App() {
     <>
       {boardId ? <Canvas />
         : page === '#/experts' ? <Suspense fallback={null}><ExpertsPage /></Suspense>
+        : page.startsWith('#/decisions') ? <Suspense fallback={null}><Decide board={page.split('/')[2] ?? ''} /></Suspense>
         : page === '#/boards' ? <Launcher onImport={pickBundle} />
         : <Suspense fallback={null}><Welcome /></Suspense>}
       <Palette onImport={pickBundle} />

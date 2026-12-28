@@ -7,7 +7,9 @@
  */
 import { create } from 'zustand'
 
-import { api } from './api'
+import { api, type Expert } from './api'
+import { readsAloud, speakBegin, speakEnd, speakFeed, speakStop } from './chatVoice'
+import type { By, Plan, Where } from './expertTurn'
 import { type PastedPicture, PICTURE_ONLY, withSaid } from './Pasted'
 import { useStore } from './store'
 import { useUI } from './ui'
@@ -41,7 +43,7 @@ export interface Turn {
   leftOut?: number
   /** how the cards were chosen: by hand, or a search of the whole board -
    *  never the whole board sent entire */
-  mode?: 'chosen' | 'search' | 'explain' | 'own' | 'file'
+  mode?: 'chosen' | 'search' | 'explain' | 'own' | 'file' | 'expert'
   used?: number
   /** the cards the answer was given, best match first - for the files it offers (DESIGN.md 48) */
   cards?: string[]
@@ -65,6 +67,13 @@ export interface Turn {
   passages?: { where: string; page: number | null; figure: boolean; pictured: boolean }[]
   /** a spreadsheet's answer: what the model chose to calculate over whole sheets (DESIGN.md 65) */
   tools?: { why: string; trouble: string; calls: { tool: string; label: string; said: string; error: string }[] }
+  /** an expert's answer (DESIGN.md 99): who, whether the guide chose them,
+   *  their plan, where each card is, and the PDFs they offer */
+  by?: By
+  chosen?: boolean
+  plan?: Plan
+  where?: Where
+  offer?: string[]
   /** the request understood, and its steps as they run (DESIGN.md 66) */
   task?: TaskPlan
   /** Double check (DESIGN.md 82): its numbers looked up again, its sums redone */
@@ -180,6 +189,13 @@ interface Ask {
   explain: boolean
   /** Board off (DESIGN.md 63): the model alone - no search, no cards */
   own: boolean
+  /** who answers (DESIGN.md 99): '' this board, CHOOSE whoever knows, or an expert */
+  expert: string
+  experts: Expert[]
+  setExpert(id: string): void
+  loadExperts(): Promise<void>
+  /** a question that was spoken: over an answer, it takes its place */
+  askSpoken(text: string): Promise<void>
   busy: boolean
   controller: AbortController | null
   load(boardId: string | null): void
@@ -226,6 +242,9 @@ interface Ask {
   closeBranch(id: string): void
 }
 
+/** let the guide pick the expert, question by question */
+export const CHOOSE = 'choose'
+
 const KEY = (b: string) => `mb_ask_${b}`
 /** the panel's side is a preference, the same on every board, kept across visits */
 const SIDE_KEY = 'mb_ask_side'
@@ -247,7 +266,7 @@ function save(s: Ask) {
   const branches = s.branches.map((b) => ({ ...b, turns: settled(b.id === s.active ? s.turns : b.turns) }))
   try {
     sessionStorage.setItem(KEY(s.boardId), JSON.stringify({
-      context: s.context, open: s.open, think: s.think, expanded: s.expanded, explain: s.explain, own: s.own,
+      context: s.context, open: s.open, think: s.think, expanded: s.expanded, explain: s.explain, own: s.own, expert: s.expert,
       turns: settled(boardTurns), branches,
     }))
   } catch { /* private mode, or full */ }
@@ -264,6 +283,8 @@ export const useAsk = create<Ask>()((set, get) => ({
   expanded: false,
   explain: false,
   own: false,
+  expert: '',
+  experts: [],
   busy: false,
   controller: null,
   side: savedSide(),
@@ -273,16 +294,35 @@ export const useAsk = create<Ask>()((set, get) => ({
   boardTurns: [],
 
   load(boardId) {
-    get().controller?.abort()
+    // leaving in the middle of an answer: it is kept as far as it got
+    if (get().busy) save(get())
+    get().stop()
     let saved: Partial<Ask> = {}
     if (boardId) {
       try { saved = JSON.parse(sessionStorage.getItem(KEY(boardId)) || '{}') } catch { saved = {} }
     }
     set({ boardId, open: !!saved.open, context: saved.context ?? [], turns: saved.turns ?? [],
           think: !!saved.think, expanded: !!saved.expanded, explain: !!saved.explain, own: !!saved.own,
+          expert: saved.expert ?? '',
           busy: false, controller: null, branches: saved.branches ?? [], active: null, boardTurns: [] })
     // a file's preparation lives on the server: see whether it still does
     for (const b of get().branches) if (b.status !== 'gone' && b.status !== 'failed') poll(b.id)
+  },
+  setExpert(expert) { set({ expert }); save(get()) },
+  async loadExperts() {
+    try {
+      const { experts } = await api.experts()
+      const { expert } = get()
+      const gone = expert === CHOOSE ? experts.length < 2 : !!expert && !experts.some((e) => e.id === expert)
+      set(gone ? { experts, expert: '' } : { experts })
+    } catch { /* the list as it was */ }
+  },
+  async askSpoken(text) {
+    if (get().busy) {
+      get().stop()
+      for (let i = 0; i < 100 && get().busy; i++) await new Promise((r) => setTimeout(r, 80))
+    }
+    await get().send(text)
   },
   setOpen(open) { set(open ? { open } : { open, expanded: false }); save(get()) },
   toggle(id) {
@@ -300,7 +340,7 @@ export const useAsk = create<Ask>()((set, get) => ({
   remove(id) { set({ context: get().context.filter((x) => x !== id) }); save(get()) },
   clear() { set({ context: [] }); save(get()) },
   forget() {
-    get().controller?.abort()
+    get().stop()
     set({ turns: [], busy: false, controller: null })
     save(get())
   },
@@ -355,6 +395,7 @@ export const useAsk = create<Ask>()((set, get) => ({
   },
 
   stop() {
+    speakStop()
     const { controller, boardId } = get()
     if (!controller) return
     // tell the model first, then hang up: a hang-up alone is not always heard
@@ -515,7 +556,10 @@ export const useAsk = create<Ask>()((set, get) => ({
     const cards = s.context.filter((id) => nodes[id])
     const branch = s.active ? s.branches.find((b) => b.id === s.active) : undefined
     if (branch && branch.status !== 'ready') return
-    const own = s.own && !branch
+    // an expert answers from its own boards (DESIGN.md 99); a card's action and
+    // Explain more stay with the chat
+    const who = !branch && !action && !s.explain ? s.expert : ''
+    const own = s.own && !branch && !s.expert
     // Board off (DESIGN.md 63) carries only Board off turns: an earlier answer
     // from the board would bring the board's facts back in by the side door
     const ownTurn = (i: number) => {
@@ -542,31 +586,73 @@ export const useAsk = create<Ask>()((set, get) => ({
                 ...(action ? { prompt: question.trim() } : {}),
                 ...(pictures.length ? { images: pictures.map((p) => p.thumb) } : {}) },
               { role: 'assistant', text: '', status: 'reading', ...(action ? { doing: action.doing } : {}), ...(branch ? { mode: 'file' as const } : {}),
+                ...(who ? { mode: 'expert' as const } : {}),
+                // cards an expert found on other boards can still be named
+                ...(!who && !branch && s.turns.some((t) => t.where)
+                  ? { where: Object.assign({}, ...s.turns.map((t) => t.where)) } : {}),
                 ...(pictures.length && !own && !branch ? { looking: true } : {}) }],
     })
-    const patch = (p: Partial<Turn>) => set((st) => {
+    // once the board or the conversation has changed, this answer is nobody's
+    const here = () => get().controller === controller
+    const patch = (p: Partial<Turn>) => here() && set((st) => {
       const turns = st.turns.slice()
       turns[turns.length - 1] = { ...turns[turns.length - 1], ...p }
       return { turns }
     })
     const last = () => get().turns[get().turns.length - 1]
+    // read aloud as it is written: each sentence once it is finished
+    // (asked each time: it may be turned on or off while it is being written)
+    const aloud = () => !action && (speaking || readsAloud())
+    let speaking = false
+    speakStop()
+    let voiceName: string | undefined
 
     try {
       const body = { question: question.trim(), cards, history, think: s.think, keep, explain,
                      images: pictures.map((p) => p.url), own, ...(action ? { task: action.task } : {}) }
-      await (branch ? api.askFile(branch.id, body, (n, d) => handle(n, d), controller.signal)
+      if (who) {
+        let expert = s.experts.find((e) => e.id === who)
+        if (who === CHOOSE) {
+          const { picked } = await api.guide(question.trim(), false)
+          if (controller.signal.aborted) throw new Error('stopped')
+          expert = s.experts.find((e) => e.id === picked[0]?.id)
+        }
+        if (!expert) throw new Error('That expert is no longer here - choose another')
+        voiceName = expert.voice
+        patch({ by: { id: expert.id, name: expert.name, shape: expert.shape, colour: expert.colour },
+                ...(who === CHOOSE ? { chosen: true } : {}) })
+        await api.askExpert(expert.id, { question: body.question, history, images: body.images }, handle, controller.signal)
+      } else await (branch ? api.askFile(branch.id, body, (n, d) => handle(n, d), controller.signal)
         : api.ask(boardId, body, (n, d) => handle(n, d), controller.signal))
       if (last().status !== 'done') patch({ status: 'stopped' })
     } catch (err: any) {
       if (controller.signal.aborted) patch({ status: 'stopped' })
       else patch({ error: err.message || 'could not ask', status: 'done' })
     } finally {
-      set({ busy: false, controller: null })
-      save(get())
+      if (here()) {
+        set({ busy: false, controller: null })
+        save(get())
+      }
     }
 
     function handle(name: string, data: any) {
-          if (name === 'task') {
+          if (!here()) return
+          if (who && name === 'plan') {
+            if (data.steps?.length) patch({ plan: { reading: data.reading ?? '',
+              steps: data.steps.map((x: any) => ({ what: x.work_out, status: 'waiting' })) } })
+          } else if (who && name === 'step') {
+            const plan = last().plan
+            if (plan?.steps[data.i]) {
+              const steps = plan.steps.slice()
+              steps[data.i] = { ...steps[data.i], status: data.status, text: data.text,
+                                looked: data.looked_at ?? steps[data.i].looked }
+              patch({ plan: { ...plan, steps }, where: { ...last().where, ...data.where } })
+            }
+          } else if (who && name === 'context') {
+            patch({ warning: data.warning, status: data.loading ? 'loading' : 'reading', looking: false,
+                    leftOut: data.pictures_left_out, used: data.cards?.length, cards: data.cards,
+                    where: { ...last().where, ...data.where }, offer: data.offer })
+          } else if (name === 'task') {
             patch({ task: { task: data.task, about: data.about, output: data.output, reading: data.reading,
                             steps: (data.steps ?? []).map((x: any) => ({ do: x.do, what: x.what, status: 'waiting' })) } })
           } else if (name === 'step' || name === 'task_step') {
@@ -602,6 +688,10 @@ export const useAsk = create<Ask>()((set, get) => ({
             patch({ thinking: (last().thinking ?? '') + data.text, status: 'thinking' })
           } else if (name === 'text') {
             patch({ text: last().text + data.text, status: 'writing' })
+            if (aloud()) {
+              if (!speaking) { speakBegin(voiceName); speaking = true }
+              speakFeed(last().text)
+            }
           } else if (name === 'done') {
             patch({ text: data.answer, board: data.board, beyond: data.beyond,
                     cited: data.cited, dropped: data.dropped.length, uncited: !!data.uncited || undefined,
@@ -609,8 +699,13 @@ export const useAsk = create<Ask>()((set, get) => ({
                     nexts: data.nexts?.length ? data.nexts : data.next ? [data.next] : undefined,
                     choices: !!data.choices || undefined,
                     status: data.stopped ? 'stopped' : 'done' })
+            if (aloud() && !data.stopped && data.answer) {
+              if (!speaking) speakBegin(voiceName)
+              speakEnd(last().text)
+            }
           } else if (name === 'error') {
             patch({ error: data.message, status: 'done' })
+            if (speaking) speakEnd(last().text)
           }
     }
   },

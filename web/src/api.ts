@@ -35,6 +35,30 @@ export interface FileInfo {
   sheets?: { name: string; rows: number; columns: number }[]
 }
 
+/** a decision tree (DESIGN.md 96): the path from a goal, and what it led to */
+export interface TreeStep { question: string; options: string[]; answer: string; own: boolean; dx: number }
+export interface TreeQuestion { question: string; options: string[]; enough: boolean }
+export interface TreeResult {
+  title: string; recommendation: string; summary: string
+  because: { step: number; why: string }[]; first_steps: string[]; ticked: number[]
+  cards: { id: string; title: string }[]; care: string
+  /** the choice it turns on, and what it would be otherwise; absent in trees kept before (DESIGN.md 97) */
+  hinge?: { step: number; if: string; then: string } | null
+  risk?: string
+}
+export interface TreePath { steps: TreeStep[]; next: TreeQuestion | null; result: TreeResult | null }
+export interface TreeCompare { depends: string; differ: { what: string; a: string; b: string }[]; same: string[] }
+export interface Tree extends TreePath {
+  id: string; board: string; goal: string; group: string | null
+  /** a second path, kept beside this one, and the two compared (DESIGN.md 98; decidePaths.ts) */
+  other: (TreePath & { at: number; left: boolean }) | null
+  compare: TreeCompare | null; chosen: boolean
+  /** said by the server when it lists them */
+  board_title?: string; saved?: boolean
+  /** when it was last saved; sent back, so an older copy is refused */
+  updated?: string
+}
+
 async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = { ...(init.headers as any) }
   if (token) headers['X-Mindboard-Token'] = token
@@ -73,6 +97,21 @@ const apiCore = {
   deleteGroup: (id: string) => req<{ deleted: boolean }>(`/home/groups/${id}`, { method: 'DELETE' }),
   placeBoard: (board: string, group: string | null) =>
     req<Home>('/home/place', { method: 'POST', body: JSON.stringify({ board, group }) }),
+
+  trees: () => req<{ trees: Tree[] }>('/decisions').then((r) => r.trees),
+  keepTree: (board: string, t: Tree) =>
+    req<Tree>(`/boards/${board}/decisions/${t.id}`, { method: 'PUT', body: JSON.stringify(t) }),
+  dropTree: (board: string, id: string) =>
+    req<{ deleted: boolean }>(`/boards/${board}/decisions/${id}`, { method: 'DELETE' }),
+  nextQuestion: (board: string, goal: string, steps: TreeStep[], run: string) =>
+    req<TreeQuestion>(`/boards/${board}/decisions/next`, { method: 'POST', body: JSON.stringify({ goal, steps, run }) }),
+  finishTree: (board: string, goal: string, steps: TreeStep[], run: string) =>
+    req<TreeResult>(`/boards/${board}/decisions/finish`, { method: 'POST', body: JSON.stringify({ goal, steps, run }) }),
+  compareTree: (board: string, goal: string, steps: TreeStep[], a: { answer: string; result: TreeResult },
+                b: { answer: string; result: TreeResult }, run: string) =>
+    req<TreeCompare>(`/boards/${board}/decisions/compare`, { method: 'POST', body: JSON.stringify({ goal, steps, a, b, run }) }),
+  stopTree: (board: string, run: string) =>
+    req<{ stopped: boolean }>(`/boards/${board}/decisions/stop`, { method: 'POST', body: JSON.stringify({ run }), keepalive: true }),
 
   graph: (id: string) =>
     req<{ board: BoardMeta; revision: number; nodes: MNode[]; edges: MEdge[] }>(`/boards/${id}/graph`),
@@ -183,9 +222,9 @@ const apiCore = {
     return res.arrayBuffer()
   },
   /** Who can help with this question: the experts whose boards answer it best */
-  guide: (question: string) =>
+  guide: (question: string, why = true) =>
     req<{ picked: { id: string; name: string; score: number; cards: string[] }[]; why: string }>(
-      '/experts/guide', { method: 'POST', body: JSON.stringify({ question }) }),
+      '/experts/guide', { method: 'POST', body: JSON.stringify({ question, why }) }),
 }
 
 /** a monument, and whether the library is big enough for it yet */

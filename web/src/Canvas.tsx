@@ -1,5 +1,5 @@
 import {
-  Background, BackgroundVariant, ConnectionMode, MarkerType, MiniMap, ReactFlow,
+  Background, getViewportForBounds, BackgroundVariant, ConnectionMode, MarkerType, MiniMap, ReactFlow,
   ReactFlowProvider, ViewportPortal, applyNodeChanges, useReactFlow, useStore as useFlow,
   type Edge, type Node, type NodeChange,
 } from '@xyflow/react'
@@ -8,7 +8,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 
 import {
   addConnected, addFile, addTextNode, addUrl, autoLayout, buildClip, clipText, connect,
-  deleteEdges, deleteNodes, duplicateNodes, getClip, moveInto, pasteClip, setClip, unwrapMeta,
+  deleteEdges, deleteNodes, duplicateNodes, getClip, moveInto, openDecisions, pasteClip, setClip, unwrapMeta,
   wrapSelection,
 } from './actions'
 import { AskPanel } from './AskPanel'
@@ -133,7 +133,7 @@ function CanvasInner() {
   }, [boardId, nodes])
 
   const {
-    screenToFlowPosition, flowToScreenPosition, fitView, zoomIn, zoomOut, getNodes,
+    screenToFlowPosition, flowToScreenPosition, fitView, setViewport, zoomIn, zoomOut, getNodes,
     getInternalNode, setCenter, getZoom,
   } = useReactFlow()
   const parent = currentParent(path)
@@ -172,9 +172,19 @@ function CanvasInner() {
   useEffect(() => {
     if (firstFit.current) { firstFit.current = false; return }
     if (useUI.getState().focusId) return
-    const t = setTimeout(() => fitView({ duration: 320, padding: 0.3, maxZoom: 1 }), 40)
+    // from the cards' own places first: a card out of view is not drawn, so it has
+    // no size for fitView, which then moved nothing and left the group looking empty
+    const here = Object.values(useStore.getState().nodes).filter((n) => (n.parent ?? null) === parent)
+    const el = wrap.current
+    if (here.length && el) {
+      const x = Math.min(...here.map((n) => n.pos[0])), y = Math.min(...here.map((n) => n.pos[1]))
+      void setViewport(getViewportForBounds({ x, y, width: Math.max(...here.map((n) => n.pos[0] + (n.size[0] || 320))) - x,
+        height: Math.max(...here.map((n) => n.pos[1] + (n.size[1] || 160))) - y },
+        el.clientWidth, el.clientHeight, 0.05, 1, 0.3))
+    }
+    const t = setTimeout(() => fitView({ duration: 320, padding: 0.3, maxZoom: 1 }), 120)
     return () => clearTimeout(t)
-  }, [parent, fitView])
+  }, [parent, fitView, setViewport])
 
   /** Go to a card: centre it, zoomed so it reads, clear of the Ask panel, and
    *  flash it so the eye lands on it.
@@ -948,6 +958,9 @@ function CanvasInner() {
         <span className="sep" style={{ width: 1, height: 18, background: 'var(--mb-border)' }} />
         <button className="icon-btn" title="Fit to view  (Ctrl+0)" onClick={() => fitView({ duration: 300 })}>
           <Icon name="fit" size={14} />
+        </button>
+        <button className="icon-btn" title="Make a decision" onClick={() => openDecisions(useStore.getState().boardId)}>
+          <Icon name="tree" size={14} />
         </button>
         <button className="icon-btn" title="Export image  (Ctrl+E)"
           onClick={() => void runExport('png', 2)}>

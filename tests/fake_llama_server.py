@@ -99,6 +99,24 @@ class Handler(BaseHTTPRequestHandler):
                         {"value": "987654", "where": m.group(1), "what": "nowhere"},
                         {"value": nums[0], "where": m.group(1), "what": "first"}]}]
             pieces, slow = [("content", json.dumps({"calculations": calcs}))], False
+        if isinstance(system, str) and system.startswith("You help a person think a goal through"):
+            # a decision tree's next question (DESIGN.md 96), by how long the path is
+            n = len(re.findall(r"^\d+\. .* -> ", texts, re.M))
+            pieces = [("content", json.dumps({"known": "", "question": f"What about part {'abcdefghijklmnopqrstuvwxyz'[n]}{n}?",
+                "options": ["Cost", "Time", "Not sure", "Bad fit", "People"], "enough": n >= 3}))]
+        if isinstance(system, str) and system.startswith("You check one question"):
+            m = re.search(r"^(\d+)\. Bad fit$", texts, re.M)
+            pieces, slow = [("content", json.dumps({"bad": [int(m.group(1))] if m else []}))], False
+        if isinstance(system, str) and system.startswith("You compare two recommendations"):
+            pieces, slow = [("content", json.dumps({"depends": "It depends on how long you keep it.",
+                "differ": [{"what": "Look for", "a": "History", "b": "Demand"}, {"what": "Price", "a": "Low", "b": "low"}],
+                "same": ["Set a top price"]}))], False
+        if isinstance(system, str) and system.startswith("You read a person's GOAL"):
+            pieces = [("content", json.dumps({"title": "Start small", "recommendation": "Do the small thing first.",
+                "summary": "You care about cost.", "because": [{"step": 1, "why": "It costs least."},
+                {"step": 99, "why": "nowhere"}], "first_steps": ["Write it down", "Ask one person"],
+                "cards": [1, 77], "care": "",
+                "hinge": {"step": 1, "if": "Time", "then": "Do the quick thing first."}, "risk": "You wait too long."}))]
         if slow:
             pieces += [("content", " more")] * 400
         self.send_response(200)

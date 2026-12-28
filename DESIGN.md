@@ -4824,3 +4824,190 @@ Not done: tables from "Label: value" lines; Beautify for a whole board.
 
 364 tests.
 
+
+## 96. A decision tree, from a goal to a recommendation (2026-12-27)
+
+The owner wanted to start from a goal ("lose weight", "learn this"), be asked
+one question at a time with answers to pick, each question following from the
+choices so far, and end with the path kept and a recommendation.
+
+- **The page.** Over the board, from the tree button beside the zoom or
+  "Make a decision" in Ctrl+K. A goal, a question, its answers in a row and
+  "Type your own" last. The answers not chosen go; only the path stays. An
+  earlier question opens again with the same answers, and a new choice there
+  replaces what came after, said beforehand. Finish works from two answers;
+  the page offers it when the model says it knows enough (from three) and
+  always from five. At most 20 questions. The design was drawn and approved
+  before it was built.
+- **The recommendation.** A title, two or three sentences, a summary, which
+  choices shaped it and why, three to five first steps to tick, the person's
+  own cards it used, and a care line for health, money or law. Steps and
+  cards that do not exist are dropped. With no card used it says it comes
+  from general knowledge.
+- **Saved to the board** as one group, one undo: the goal, a card for each
+  question with its answer as the text, linked "then" in the order chosen,
+  and the recommendation linked "so". One card for a question and its answer,
+  not two: "What I order" alone means nothing to search or to the model.
+- **Kept half-way.** Trees are saved as they grow in `decisions.json` beside
+  the boards, with the question already waiting, so carrying on needs no
+  model. They travel in backups and go when their board is deleted. A saved
+  tree returns to the list if its group is undone.
+- **Sound questions.** The owner asked for logical questions without
+  fallacies. The question's rules say what that means (nothing taken for
+  granted, no forced choice, no false cause, one thing asked, answers of one
+  kind that do not cover each other). A second short call then checks each
+  question, and has to name what it takes for granted, which answers overlap
+  and which do not reply. The code takes those answers out; a faulty question
+  goes back once with the fault said, and the better of two tries is shown.
+- **The wait** draws what is being made: a bar with a light passing through
+  it, the next question's branches growing under it, or the recommendation's
+  lines being written. Leaving the page stops the model, by the run's name.
+
+Measured on a stand-in, not on the local model (the computer was short of
+memory, and the owner asked not to use it): Claude Haiku played five goals of
+five questions, then judged them strictly. First rules: 17 of 25 questions
+sound, 18 of 19 reasons; the check caught 3 faults and missed 8, mostly
+overlapping answers and hidden assumptions. With a check that names each
+kind of fault: still 17 of 25, though it sent back 14 drafts, 13 rightly.
+The reason was in the rules: they asked for "the main one" and then called
+its answers faulty because several can be true, so good questions were
+rewritten and drifted. That contradiction is out, and a question whose
+answers alone were wrong now keeps its wording. This last version has not
+been measured: another round on a stand-in would prove little.
+
+An independent review found ten faults, all fixed. The worst: after any chat
+answer every tree question came back "stopped", as the chat leaves the model
+told to stop; restoring a backup over a board lost its trees; a page that had
+gone did not stop the model, since a hang-up does not reach a route behind
+the token gate.
+
+Tried and dropped: a plain bar as the wait; and seeing the hang-up from the
+route.
+
+Not done: **the test with the real model** - its questions, how long each
+takes (up to four short calls), and whether the check sends too much back. Unfinished trees do not travel in a single board's file, only in a
+backup.
+
+390 tests, and 39 of the interface.
+
+
+## 97. What would change a recommendation (2026-12-27)
+
+A finished tree gave one answer and nothing said how firm it was. Under "What
+would change this" it now names the one choice the recommendation depends on
+most, a different answer to that question and what would be recommended
+instead; and what could go wrong, with its early sign. Both come with the
+recommendation, in the same call, and are saved with it on the board.
+
+The code keeps the choice only if it is a step of this tree and the other
+answer is not the one that was given; otherwise it is left out. A confidence
+in per cent was not added: the model would be making the number up. Trees
+kept before this show the recommendation as they did.
+
+Checked with a stand-in model, not the local one: whether the local model
+names a choice that really matters is part of the test still owed (§96).
+
+397 tests, and 40 of the interface.
+
+
+## 98. A window for decisions, and "What if" (2026-12-27)
+
+The decision tree lay over one board, showed that board's decisions only, and
+changing an earlier answer threw the first path away. The owner asked for a
+separate window for decisions, and approved the drawing.
+
+- **A page of its own**, `#/decisions`, or `#/decisions/<board>` in that
+  board's colours. The board's button opens it in another window, always the
+  same one, so the board stays where it is; the first page has a button too.
+  If the browser will not open a window, it opens in this one. Every
+  decision of every board is in one list, with a line on how far it is. A new
+  one still draws on the cards of one board, chosen under the goal.
+- **What if.** Another answer to an earlier question starts a second path
+  beside the first, which goes quiet and is kept with its recommendation.
+  Two paths at most; the page says beforehand which path a third would
+  replace. The tree keeps the path being followed and the `other` one, with
+  the question where they part and the side it is drawn on, so going from
+  one to the other moves nothing. The rules are in `decidePaths.ts`, apart
+  from the page, and tested there.
+- **Compared.** With both finished, one short model call (40 seconds at most)
+  says what choosing between them depends on, one or two points where they
+  differ, and what both advise. What could go wrong and the first step are
+  taken from the two recommendations by code, so the comparison stands
+  without the model, and rows where both say the same are left out. It
+  does not say which is better: the two buttons are alike.
+- **Saved to the board** as one group: both paths side by side, both
+  recommendations and the comparison as a table, or only the path chosen.
+- **Two windows, one board.** A save or an undo is told to the other windows,
+  which read the board again once their own edits are in. An older copy of a
+  decision is refused, and the window shows the newer one.
+- **Entering a group** far from the view showed an empty board: cards out of
+  view are not drawn, so the view had no sizes to fit. The place now comes
+  from the cards themselves first. This was so for every group.
+
+An independent review found eight faults and some small ones, all fixed. The
+worst: an edit saved while the board was being read again vanished from the
+window; pressing Save twice made two groups; and once both paths were saved,
+the one then chosen could not be. The lost edits were shown on the real store
+with a slow server, before and after. The page was looked at with a stand-in
+model on a desktop, a tablet and a phone, in the dark and light colours.
+
+Not done: the comparison with the real model, along with the test still owed
+(§96). Other edits, apart from saving a decision and undo, are still not told
+to a second window on the same board.
+
+410 tests, and 46 of the interface.
+
+## 99. The experts and the voice, in the board's chat (2026-12-28)
+
+People asked the board and passed the experts by. They were on a page of their
+own (§40), a click away from the board, gold on black, and nothing in the chat
+said they were there. The owner chose to bring them to the chat bar, in its own
+look, and approved the drawing. The Experts page stays as it is for now: the
+same experts, the same voices.
+
+- **Who answers is chosen on the bar.** The sign at its start opens a short
+  list: this board, each expert with its boards, "Choose for me" (with two or
+  more), a new one. With no experts yet, one made from the open board is
+  offered, ready. The choice is kept with the board's conversation. An expert is made,
+  changed or deleted in the same panel. "Board on" and "Think deeper" are put
+  away while an expert is chosen, as neither applies to it. Explain more, a
+  card's actions and a file's conversation stay with the chat (§64, §72, §80).
+- **The wait shows its plan** (§47), a row for each step. A step now says how
+  many cards it is reading once it has searched, before the model reads them.
+  Afterwards the steps fold to one line, with what each found.
+- **Cards on other boards** are cited as "Board: Title", and a click goes
+  there. An answer says who gave it only when more than one has answered in
+  the conversation, or the guide chose. "Choose for me" takes the guide's
+  search alone: its sentence of reasons would have held the model before the
+  answer could start.
+- **The microphone is always on the bar**, for the board too. Speak and stop,
+  or press it to say you have finished: the page then sends the listener four
+  seconds of silence at once, since it measures quiet by the sound it is sent.
+  Speaking over an answer stops it and asks the new question. Leaving
+  the board turns it off, also when the browser was still asking to allow it.
+- **Answers are read aloud** while the microphone is on, or always, or never,
+  by the speaker in the chat's head. The words being spoken are marked by the
+  browser's own highlights, so nothing in the answer is redrawn; the place is
+  found by comparing letters and digits only, as the voice is given a list's
+  dashes and numbers and the page draws them itself.
+- Teal is no longer among the colours given to new experts.
+
+Measured in the page with real speech and hearing, and a stand-in for the
+chat model: from pressing "finished" to the question sent, 0.8 seconds.
+
+An independent check found ten things. Fixed: on windows up to 1180 pixels wide
+the bar was too narrow for the sign and the microphone, so it now rises above
+the corner controls at its full width; reading aloud, turned off before the
+first word, still spoke; Esc after pressing the microphone left it on; two
+quick presses made two microphones; saving a change to one expert made it the
+one who answers; leaving the board in the middle of an answer lost the question
+and the answer, for the board's own answers too, and they are now kept as far
+as they got; Explain more could not name cards from other boards; small targets
+on a phone; and a long name wrapped the head. Left as it was: a question to an
+expert from a second window stops the first one's answer (§45), and the first
+window says only "Stopped".
+
+Not done: an expert's answer in the chat with the real model, and a person's
+own voice through a real microphone. Then what becomes of the Experts page.
+
+412 tests, and 63 of the interface.

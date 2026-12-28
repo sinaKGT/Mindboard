@@ -109,6 +109,9 @@ def create_app(dd: DataDir, token: str, dev: bool = False) -> FastAPI:
     @app.delete("/api/boards/{bid}")
     def api_delete_board(bid: str):
         board_or_404(bid)
+        from .decide import drop_board       # its decision trees go with it (DESIGN.md 96)
+
+        drop_board(dd, bid)
         return {"deleted": delete_board(dd, bid)}
 
     # --------------------------------------------------------------- graph --
@@ -508,6 +511,99 @@ def create_app(dd: DataDir, token: str, dev: bool = False) -> FastAPI:
         finally:
             indexer.want(bid)
         return {"results": got}
+
+    # ---------------------------------------------- decision trees (DESIGN.md 96) --
+    @app.get("/api/decisions")
+    def api_decisions():
+        from . import decide
+
+        return {"trees": decide.listing(dd)}
+
+    @app.put("/api/boards/{bid}/decisions/{tid}")
+    def api_keep_decision(bid: str, tid: str, body: dict):
+        from . import decide
+
+        board_or_404(bid)
+        try:
+            return decide.put(dd, bid, tid, body)
+        except decide.Changed as exc:
+            raise HTTPException(409, str(exc))
+        except decide.DecideError as exc:
+            raise HTTPException(400, str(exc))
+
+    @app.delete("/api/boards/{bid}/decisions/{tid}")
+    def api_drop_decision(bid: str, tid: str):
+        from . import decide
+
+        board_or_404(bid)
+        return {"deleted": decide.delete(dd, bid, tid)}
+
+    # a question being made can be stopped by the page that asked for it, by its
+    # run's name: a hang-up alone does not reach a route behind the token gate
+    runs: dict[str, threading.Event] = {}
+    runs_lock = threading.Lock()
+
+    def run_named(name: str) -> threading.Event:
+        with runs_lock:
+            while len(runs) > 50:            # stops that came after their run had ended
+                runs.pop(next(iter(runs)))
+            return runs.setdefault(name, threading.Event())
+
+    @app.post("/api/boards/{bid}/decisions/{what}")
+    def api_decide(bid: str, what: str, body: dict):
+        """The next question of a tree ("next"), its recommendation ("finish")
+        or two finished paths side by side ("compare"), from what the page
+        sends - or "stop", for the run it names. Writes nothing."""
+        from . import decide
+
+        board_or_404(bid)
+        run = str(body.get("run") or ulid())[:40]
+        if what == "stop":
+            run_named(run).set()
+            return {"stopped": True}
+        if what not in ("next", "finish", "compare"):
+            raise HTTPException(404, "no such step")
+        try:
+            goal, steps = decide.clean_goal(body.get("goal")), decide.clean_steps(body.get("steps"))
+            pair = decide.clean_pair(steps, body) if what == "compare" else None
+        except decide.DecideError as exc:
+            raise HTTPException(400, str(exc))
+        model = local_model()
+        if model is None:
+            raise HTTPException(503, "Ask your board is not set up yet - choose 6 in the "
+                                     "Mindboard menu, or run: mindboard ai install")
+        gone = run_named(run)
+        held = False
+        try:
+            cards = []
+            if pair is None:
+                emb = search_model("embed")
+                try:
+                    cards = decide.own_cards(dd, conn_for(dd, bid), bid, goal, steps, emb,
+                                             emb.inst.embedder.name if emb else "", search_model("rerank"))
+                finally:
+                    indexer.want(bid)
+            held = take_turn(model, SHORT_WAIT)
+            if not held:
+                raise HTTPException(409, "still answering the last question - try again in a moment")
+            step = decide.next_question if what == "next" else decide.finish
+            for last in (False, True):
+                model._cancel.clear()        # left set by the chat's last answer
+                try:
+                    if pair is not None:
+                        return decide.compare(model, goal, steps, *pair, stop=gone.is_set)
+                    return step(model, goal, steps, cards, stop=gone.is_set)
+                except decide.Stopped as exc:
+                    # a chat just closing can stop the model too: that was not for us
+                    if gone.is_set() or last:
+                        raise HTTPException(502, str(exc))
+                except decide.DecideError as exc:
+                    raise HTTPException(502, str(exc))
+        finally:
+            if held:
+                model._asking.release()
+            with runs_lock:
+                runs.pop(run, None)
 
     @app.post("/api/boards/{bid}/ask/draft")
     def api_ask_draft(bid: str, body: DraftRequest):
@@ -1049,7 +1145,7 @@ def create_app(dd: DataDir, token: str, dev: bool = False) -> FastAPI:
     def api_experts_guide(body: GuideRequest):
         """Who can help with this question - the experts whose boards answer
         it best, and why. Reads only."""
-        model = local_model()
+        model = local_model() if body.why else None
         if model is not None and not take_turn(model, SHORT_WAIT):
             raise HTTPException(409, "still answering the last question - try again in a moment")
         try:

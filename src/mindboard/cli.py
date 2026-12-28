@@ -335,6 +335,8 @@ def delete(board_id: str, data_dir: Optional[str] = DataDirOpt,
     if not yes:
         typer.confirm(f"Delete '{meta['title']}' and its {meta['node_count']} nodes?", abort=True)
     delete_board(dd, board_id)
+    from .decide import drop_board
+    drop_board(dd, board_id)
     typer.echo("deleted")
 
 

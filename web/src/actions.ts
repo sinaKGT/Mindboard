@@ -1,6 +1,6 @@
 /** Everything the interface can do to a board, expressed as ops. */
 import { api } from './api'
-import { useStore } from './store'
+import { flushNow, useStore } from './store'
 import { type ListKind, niceTitle, providerName, toList } from './text'
 import type { EdgeKind, MEdge, MNode, NodeType, Op } from './types'
 import { newEdge, newNode, ulid } from './types'
@@ -625,4 +625,14 @@ export function jumpToNode(id: string) {
   while (cur?.parent) { chain.unshift(cur.parent); cur = all[cur.parent] }
   useStore.setState({ path: chain })
   useUI.getState().set('focusId', id)
+}
+
+/** Decisions in a window of their own, so the board stays where it is
+ *  (DESIGN.md 98); in this one if the browser will not open another */
+export function openDecisions(board: string | null) {
+  flushNow()
+  const to = `#/decisions${board ? `/${board}` : ''}`
+  const w = window.open(location.pathname + to, 'mindboard-decisions')
+  if (w) w.focus()
+  else location.hash = to
 }

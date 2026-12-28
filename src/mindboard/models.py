@@ -114,6 +114,9 @@ class DraftRequest(BaseModel):
 class GuideRequest(BaseModel):
     """A question for the guide: which expert can answer it?"""
     question: str = Field(min_length=1, max_length=4000)
+    # say why, in words from the model. Off when the chosen expert answers at
+    # once (DESIGN.md 99): the search alone chooses, and the model is not held
+    why: bool = True
 
 
 class ExpertBody(BaseModel):

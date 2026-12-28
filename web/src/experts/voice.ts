@@ -68,6 +68,8 @@ export class Voice {
   speed = 1
   /** told when it starts and stops speaking */
   onPlaying: (playing: boolean) => void = () => {}
+  /** told the words it starts to say, so the page can mark them (DESIGN.md 99) */
+  onPart: (part: string) => void = () => {}
 
   get playing() { return this._playing }
   private set(playing: boolean) {
@@ -120,8 +122,9 @@ export class Voice {
   private async run(turn: number) {
     const ctx = audio()
     if (ctx.state === 'suspended') await ctx.resume()
-    const make = (s: string) => api.speak(s, this.name, this.speed).then((b) => ctx.decodeAudioData(b)).catch(() => null)
-    let next: Promise<AudioBuffer | null> | null = null
+    const make = (part: string) => api.speak(part, this.name, this.speed).then((b) => ctx.decodeAudioData(b))
+      .then((buffer) => ({ part, buffer }), () => null)
+    let next: Promise<{ part: string; buffer: AudioBuffer } | null> | null = null
     while (turn === this.turn) {
       if (!next) {
         const part = this.parts.shift()
@@ -129,14 +132,15 @@ export class Voice {
         else if (this.ended) break
         else { await new Promise<void>((r) => { this.wake = r }); continue }
       }
-      const buffer = await next
+      const got = await next
       const following = this.parts.shift()
       next = following ? make(following) : null              // the next one, while this plays
-      if (!buffer || turn !== this.turn) continue
+      if (!got || turn !== this.turn) continue
       this.set(true)
+      this.onPart(got.part)
       await new Promise<void>((done) => {
         const src = ctx.createBufferSource()
-        src.buffer = buffer
+        src.buffer = got.buffer
         src.connect(ctx.destination)
         src.onended = () => done()
         this.source = src
