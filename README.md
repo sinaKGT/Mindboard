@@ -38,8 +38,9 @@ practise next.
 | **Boards** | A canvas of cards: text, pictures, PDFs, links and video, with named relationships and groups inside groups. A board holds ten thousand cards and stays fast. |
 | **Ask your board** | A local model (Qwen3.5 9B) answers from your own cards, with citations you can click. What it adds from its own knowledge is kept apart, so you always know which ideas are yours. |
 | **Find your gaps** | **What am I missing here?** is one click away. It points out where your understanding is thin and what to look at next. |
+| **Decide** | Start from a goal and answer one question at a time. You get a recommendation, what would change it, what could go wrong and a first step. **What if** tries another answer and compares the two paths. |
 | **Experts** | Turn boards into experts you can talk to, standing as monuments of glowing sand in a night desert. A guide tells you who can answer your question, and new monuments unlock as your knowledge grows. |
-| **Voice** | Talk to your experts hands-free and interrupt them, as in a conversation. Speech, listening and turn-taking all run on this computer. |
+| **Voice** | Talk to your board or your experts, right from the chat bar, hands-free and interrupt them, as in a conversation. Speech, listening and turn-taking all run on this computer. |
 | **Yours** | Everything is copied into Mindboard's own folder and backs up into one zip. Nothing is sent anywhere. |
 
 ## Getting started
@@ -67,7 +68,7 @@ Point it at [AGENTS.md](AGENTS.md).
 After that you get a menu:
 
 ```
-  ● Mindboard 2.0.0
+  ● Mindboard 2.1.0
     3 boards · C:\Users\you\AppData\Roaming\Mindboard
 
     1  Open Mindboard         the first page: your boards or your experts
