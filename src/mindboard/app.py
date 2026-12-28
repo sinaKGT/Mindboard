@@ -1145,7 +1145,7 @@ def create_app(dd: DataDir, token: str, dev: bool = False) -> FastAPI:
     def api_experts_guide(body: GuideRequest):
         """Who can help with this question - the experts whose boards answer
         it best, and why. Reads only."""
-        model = local_model()
+        model = local_model() if body.why else None
         if model is not None and not take_turn(model, SHORT_WAIT):
             raise HTTPException(409, "still answering the last question - try again in a moment")
         try:

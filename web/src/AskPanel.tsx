@@ -11,6 +11,12 @@ import { api } from './api'
 import { AnswerFiles, filesToOffer } from './AnswerFiles'
 import { AnswerPictures, picturesToShow } from './AnswerPictures'
 import { askable, cardsInside, hasNumbers, revealCard, summarisable, tablePart, tableable, useAsk, type Turn } from './askStore'
+import { ExpertMenu, ExpertSteps, Sign } from './ChatExperts'
+import './chatExperts.css'
+import { checkVoice, listenDone, listenStart, listenStop, nextSpeed, quiet, readsAloud, setAloud, speakNow,
+  speakStop, useVoice, wire } from './chatVoice'
+import { named, type Where } from './expertTurn'
+import { markSpoken } from './spoken'
 import { Calculated, FileStrip, FileTabs, PagesUsed, pageLink } from './FileBranch'
 import { stepLine, TaskSteps } from './TaskSteps'
 import { Icon } from './icons'
@@ -34,9 +40,27 @@ const hideNext = (text: string) => text.replace(NEXT_LINE, '')
  *  server does (ask.BEYOND_MARK) - so no stray ** is left either side */
 const BEYOND_MARK = /(^[ \t]*#{1,6}[ \t]*)?(\*\*|__)?[ \t]*Beyond your board:[ \t]*(\*\*|__)?/m
 
+/** go to a card: here, or on the board an expert found it on (DESIGN.md 99) */
+function goCard(id: string, where?: Where) {
+  const board = where?.[id]?.board
+  if (useStore.getState().nodes[id] || !board) { revealCard(id); return }
+  sessionStorage.setItem('mb_focus', id)
+  location.hash = `#/b/${board}`
+}
+
 /** A card named in an answer: its title, and a click that goes to it. */
-function Cite({ id }: { id: string }) {
+function Cite({ id, where }: { id: string; where?: Where }) {
   const node = useStore((s) => s.nodes[id])
+  const board = useAsk((s) => s.experts.flatMap((e) => e.boards).find((b) => b.id === where?.[id]?.board)?.title)
+  const away = !node ? where?.[id] : undefined
+  if (away) {
+    return (
+      <button className="cite" aria-label={`Go to this card${board ? ` on the board ${board}` : ''}`}
+        onClick={() => goCard(id, where)}>
+        {board ? `${board}: ` : ''}{plainTitle(away.title) || 'Untitled'}
+      </button>
+    )
+  }
   return (
     <button className="cite" aria-label="Go to this card" onClick={() => revealCard(id)}>
       {node ? (plainTitle(node.title) || 'Untitled') : 'a card no longer here'}
@@ -46,8 +70,10 @@ function Cite({ id }: { id: string }) {
 
 /** An answer laid out (Prose): headings, lists with their depth, bold, and
  *  [[card]] citations as chips. Nothing is ever interpreted as HTML. */
-function Rich({ text, page }: { text: string; page?: (page: number, label: string) => React.ReactNode }) {
-  return <Prose text={text} cite={(id) => <Cite id={id} />} page={page} />
+function Rich({ text, page, where }: {
+  text: string; page?: (page: number, label: string) => React.ReactNode; where?: Where
+}) {
+  return <Prose text={text} cite={(id) => <Cite id={id} where={where} />} page={page} />
 }
 
 /** a pin: the chat stays open when the board is clicked (DESIGN.md 68) */
@@ -72,10 +98,12 @@ function CitedPictures({ turn }: { turn: Turn }) {
   if (!boardId) return null
   const pictures = picturesToShow(turn.cited ?? [], turn.cards ?? [], (id) => {
     const n = nodes[id]
+    const away = !n ? turn.where?.[id] : undefined
+    if (away?.pic) return { card: id, board: away.board, sha: away.pic, title: away.title }
     const sha = !n ? undefined : (n.type === 'image' ? n.content.sha256 : n.type === 'video' ? n.content.poster : undefined)
     return typeof sha === 'string' ? { card: id, board: boardId, sha, title: n.title || 'Untitled' } : null
   })
-  return <AnswerPictures pictures={pictures} onShow={(p) => revealCard(p.card)} />
+  return <AnswerPictures pictures={pictures} onShow={(p) => goCard(p.card, turn.where)} />
 }
 
 /** The PDFs this answer touches, offered to read more (DESIGN.md 48). */
@@ -83,14 +111,16 @@ function OfferedFiles({ turn }: { turn: Turn }) {
   const nodes = useStore((s) => s.nodes)
   const boardId = useStore((s) => s.boardId)
   if (!boardId) return null
-  const files = filesToOffer(turn.cited ?? [], turn.cards ?? [], (id) => {
+  const files = filesToOffer(turn.cited ?? [], [...(turn.offer ?? []), ...(turn.cards ?? [])], (id) => {
     const n = nodes[id]
+    const away = !n ? turn.where?.[id] : undefined
+    if (away?.pdf) return { card: id, board: away.board, sha: away.pdf, name: away.file || away.title }
     const sha = n?.content.sha256
     const name = String(n?.content.filename || n?.content.alt || n?.title || '')
     const pdf = n?.type === 'file' && typeof sha === 'string' && (n.content.mime === 'application/pdf' || /\.pdf$/i.test(name))
     return pdf ? { card: id, board: boardId, sha: sha as string, name } : null
   })
-  return <AnswerFiles files={files} onShow={(f) => revealCard(f.card)}
+  return <AnswerFiles files={files} onShow={(f) => goCard(f.card, turn.where)}
     onAsk={(f) => void useAsk.getState().openFile({ board: f.board, sha: f.sha, card: f.card, name: f.name })} />
 }
 
@@ -344,7 +374,9 @@ function CheckBox({ turn }: { turn: Turn }) {
   )
 }
 
-function Answer({ turn, offer, question, index }: {
+function Answer({ turn, offer, question, index, by }: {
+  /** say who gave it (DESIGN.md 99) */
+  by?: boolean
   turn: Turn; offer?: (question: string) => void; question: string; index: number
 }) {
   const [adding, setAdding] = useState(false)
@@ -372,6 +404,7 @@ function Answer({ turn, offer, question, index }: {
   }
   return (
     <div className="turn answer">
+      {by ? <div className="by"><Sign small of={turn.by} />{turn.by?.name ?? 'This board'}</div> : null}
       {turn.warning ? <div className="ask-warn">{turn.warning}</div> : null}
       {turn.thinking ? (
         <button className="thinking-toggle" onClick={() => setShowThinking((v) => !v)}>
@@ -379,8 +412,9 @@ function Answer({ turn, offer, question, index }: {
         </button>
       ) : null}
       <TaskSteps turn={turn} />
+      <ExpertSteps turn={turn} cite={(text) => <Rich text={text} where={turn.where} />} />
       {showThinking && turn.thinking ? <div className="thinking">{turn.thinking}</div> : null}
-      {!turn.text && statusLine(turn)
+      {!turn.text && turn.mode !== 'expert' && statusLine(turn)
         ? <div className="ask-status">{statusLine(turn)}</div> : null}
       {board.trim() ? (
         <div className={`voice board ${turn.mode === 'own' || turn.mode === 'explain' ? 'own' : ''}`}>
@@ -388,13 +422,13 @@ function Answer({ turn, offer, question, index }: {
             ? <div className="voice-head">Not from your board — the model's own knowledge</div>
             : turn.mode === 'explain'
               ? <div className="voice-head">Explain more — the model's own knowledge, not {branch ? 'this file' : 'your board'}</div> : null}
-          <Rich text={board.trim()} page={fromFile ? pageLink(branch) : undefined} />
+          <Rich text={board.trim()} page={fromFile ? pageLink(branch) : undefined} where={turn.where} />
         </div>
       ) : null}
       {beyond.trim() ? (
         <div className="voice beyond">
-          <div className="voice-head">{fromFile ? 'Beyond this file' : 'Beyond your board'} — the model's own knowledge</div>
-          <Rich text={beyond.trim()} />
+          <div className="voice-head">{fromFile ? 'Beyond this file' : turn.by ? 'Beyond your boards' : 'Beyond your board'} — the model's own knowledge</div>
+          <Rich text={beyond.trim()} where={turn.where} />
         </div>
       ) : null}
       {turn.status === 'writing' ? <span className="caret" /> : null}
@@ -418,7 +452,7 @@ function Answer({ turn, offer, question, index }: {
       ) : null}
       {turn.uncited && turn.status === 'done' ? (
         <div className="ask-warn">
-          No card is cited in this answer, so nothing shows it comes from your board — it may be
+          No card is cited in this answer, so nothing shows it comes from your {turn.by ? 'boards' : 'board'} — it may be
           the model's own knowledge.
         </div>
       ) : null}
@@ -452,6 +486,20 @@ function Answer({ turn, offer, question, index }: {
   )
 }
 
+/** the microphone (DESIGN.md 99): on, and you just speak. Pressed while you
+ *  are speaking, you have finished; pressed otherwise, it is off again. */
+function Mic() {
+  const state = useVoice((s) => s.state)
+  const on = state !== 'off'
+  return (
+    <button className={`send ${on ? 'on' : 'quiet'}`} aria-pressed={on}
+      aria-label={state === 'hearing' ? 'I have finished' : on ? 'Turn the microphone off' : 'Speak'}
+      onClick={(e) => { e.stopPropagation(); if (state === 'hearing') listenDone(); else if (on) listenStop(); else void listenStart() }}>
+      <Icon name="mic" size={16} />
+    </button>
+  )
+}
+
 /** The conversation: a chat bar always at the bottom of the board, and above
  *  it, once a question is asked, the conversation - which can be expanded to
  *  fill the screen, where *Explain more* answers from the conversation alone
@@ -478,7 +526,32 @@ export function AskPanel() {
   const nodes = useStore((s) => s.nodes)
   const [draft, setDraft] = useState('')
   const pasted = usePasted()
+  // who answers, and the voice (DESIGN.md 99)
+  const experts = useAsk((s) => s.experts)
+  const who = useAsk((s) => s.expert)
+  const expert = branch ? undefined : experts.find((e) => e.id === who)
+  const asking = !branch && !!who        // an expert, or whoever knows
+  const [choosing, setChoosing] = useState(false)
+  const talk = useVoice((s) => s.state)
+  const heard = useVoice((s) => s.heard)
+  const speaking = useVoice((s) => s.speaking)
+  const part = useVoice((s) => s.part)
+  const speaks = useVoice((s) => s.speaks)
+  const speed = useVoice((s) => s.speed)
+  const aloud = useVoice((s) => readsAloud(s))
+  const hearing = talk === 'hearing' || talk === 'writing'
+  const barEl = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    void checkVoice()
+    wire({ ask: (text) => { following.current = true; void useAsk.getState().askSpoken(text) },
+           interrupt: () => { if (useAsk.getState().busy) useAsk.getState().stop() },
+           level: (v) => barEl.current?.style.setProperty('--lv', v.toFixed(3)) })
+    return () => { quiet(); wire(null) }
+  }, [])
+  const boardId = useStore((s) => s.boardId)
+  useEffect(() => { if (boardId) void useAsk.getState().loadExperts(); return quiet }, [boardId])
   const awake = hot || focused || !!draft.trim() || busy || open || pasted.pictures.length > 0
+    || choosing || talk !== 'off' || speaking
   useEffect(() => () => window.clearTimeout(cool.current), [])
   const box = useRef<HTMLTextAreaElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -492,6 +565,11 @@ export function AskPanel() {
     const el = scroller.current
     if (el && following.current) el.scrollTop = el.scrollHeight
   }, [turns, open, expanded])
+  // the words being read aloud, marked in the latest answer
+  useEffect(() => {
+    markSpoken([...(scroller.current?.querySelectorAll('.turn.answer') ?? [])].pop() ?? null, part)
+    return () => markSpoken(null, '')
+  }, [part, turns, open])
   // Any move upward lets go - wheel, scrollbar, touchpad or keys - and only
   // coming right back to the bottom picks the answer up again. Our own
   // scrolls only ever go down. Before, being within 80 px of the bottom took
@@ -543,8 +621,9 @@ export function AskPanel() {
     const r = ruler.current
     if (!r) return
     r.font = getComputedStyle(el).font
-    // one row: the bar less its padding (11), the ankh (36), the tools and two gaps (16)
-    const room = bar.clientWidth - 11 - 36 - tools.offsetWidth - 16
+    // one row: the bar less its padding (11), the sign, the tools and two gaps (16)
+    const sign = bar.querySelector<HTMLElement>('.bar-pick, .bar-mark')?.offsetWidth ?? 36
+    const room = bar.clientWidth - 11 - sign - tools.offsetWidth - 16
     setTall(r.measureText(text).width > room - 6)
   }
   useEffect(fit, [draft, tall])   // again after moving rows: the box's width changed
@@ -561,7 +640,7 @@ export function AskPanel() {
 
   const present = context.filter((id) => nodes[id])
   const everything = Object.keys(nodes).length
-  const canSend = !busy && (branch ? branch.status === 'ready' : everything > 0 || own)
+  const canSend = !busy && (branch ? branch.status === 'ready' : everything > 0 || own || asking)
   // a PDF, Word or Excel file dropped or pasted on the bar opens its own conversation
   const openFiles = (files: File[]) => {
     for (const f of files) void ask.openFile({ file: f, name: f.name })
@@ -574,7 +653,22 @@ export function AskPanel() {
     }
     return out
   }
-  const explaining = explain && !own
+  // Esc turns the voice off even when the button pressed last has gone, and
+  // with it the keyboard's place
+  const voiceOn = speaking || talk !== 'off'
+  const quieten = () => { listenStop(); if (useAsk.getState().busy) ask.stop(); else speakStop() }
+  useEffect(() => {
+    if (!voiceOn) return
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.activeElement !== document.body) return
+      e.stopPropagation()
+      quieten()
+    }
+    document.addEventListener('keydown', key, true)
+    return () => document.removeEventListener('keydown', key, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voiceOn])
+  const explaining = explain && (asking || !own)
 
   const send = (text: string) => {
     if (!canSend || (!text.trim() && !pasted.pictures.length) || pasted.reading) return
@@ -588,7 +682,8 @@ export function AskPanel() {
   const escape = (e: React.KeyboardEvent) => {
     if (e.key !== 'Escape') return
     e.stopPropagation()
-    if (expanded) ask.setExpanded(false)
+    if (voiceOn) quieten()
+    else if (expanded) ask.setExpanded(false)
     else if (open) ask.setOpen(false)
     else box.current?.blur()
   }
@@ -600,16 +695,32 @@ export function AskPanel() {
         <aside className={`ask-sheet nodrag nopan ${expanded ? 'expanded' : ''} ${side === 'left' && !expanded ? 'left' : ''}`}
           aria-label="Ask your board" onKeyDown={escape}>
           <header className="ask-head">
-            <span className="ask-title"><Icon name="ask" size={14} /> Ask your board</span>
+            <span className="ask-title">{expert ? <><Sign small of={expert} /> <span className="ask-who">{expert.name}</span></>
+              : asking ? <><Sign small icon="sparkle" /> Choose for me</>
+              : <><Icon name="ask" size={14} /> Ask your board</>}</span>
             <span className="ask-head-actions">
+              {speaks ? (
+                <button className={`icon-btn ${aloud ? 'on' : ''}`} aria-pressed={aloud} aria-label="Read answers aloud"
+                  onClick={() => {
+                    setAloud(!aloud)
+                    // turned on with an answer there: that one, now
+                    const t = turns[turns.length - 1]
+                    if (!aloud && !busy && t?.role === 'assistant' && t.status === 'done' && t.text)
+                      speakNow(t.text, experts.find((e) => e.id === t.by?.id)?.voice)
+                  }}>
+                  <Icon name="speaker" size={14} />
+                </button>
+              ) : null}
+              {aloud ? <button className="icon-btn ask-speed" aria-label={`Speaking speed ${speed}`}
+                onClick={nextSpeed}>{speed}×</button> : null}
               {!expanded ? (
-                <button className={`icon-btn ${explain ? 'on' : ''}`} aria-pressed={explain}
+                <button className={`icon-btn desk ${explain ? 'on' : ''}`} aria-pressed={explain}
                   aria-label="Explain more"
                   onClick={() => ask.setExplain(!explain)}>
                   <Icon name="explain" size={14} />
                 </button>
               ) : null}
-              <button className={`icon-btn pin-btn ${pinned ? 'on' : ''}`} aria-pressed={pinned}
+              <button className={`icon-btn desk pin-btn ${pinned ? 'on' : ''}`} aria-pressed={pinned}
                 aria-label={pinned ? 'Unpin' : 'Pin open'}
                 onClick={() => ask.setPinned(!pinned)}>
                 <PinIcon on={pinned} />
@@ -619,12 +730,12 @@ export function AskPanel() {
                 <Icon name="trash" size={14} />
               </button>
               {!expanded ? (
-                <button className="icon-btn" aria-label={side === 'left' ? 'Move to middle' : 'Move to left'}
+                <button className="icon-btn desk" aria-label={side === 'left' ? 'Move to middle' : 'Move to left'}
                   onClick={() => ask.setSide(side === 'left' ? 'center' : 'left')}>
                   <Icon name={side === 'left' ? 'dock-center' : 'dock-left'} size={14} />
                 </button>
               ) : null}
-              <button className="icon-btn" aria-label={expanded ? 'Back to the board' : 'Expand the chat'}
+              <button className={`icon-btn ${expanded ? '' : 'desk'}`} aria-label={expanded ? 'Back to the board' : 'Expand the chat'}
                 onClick={() => ask.setExpanded(!expanded)}>
                 <Icon name={expanded ? 'shrink' : 'fit'} size={14} />
               </button>
@@ -635,8 +746,10 @@ export function AskPanel() {
           </header>
           <FileTabs />
 
-          {branch ? <FileStrip branch={branch} /> : <div className="ask-context">
-            {own ? (
+          {branch ? <FileStrip branch={branch} /> : asking && !explaining && !expert ? null : <div className="ask-context">
+            {expert && !explaining ? expert.boards.map((b) => (
+              <span key={b.id} className="ctx-chip whole"><span className="ctx-name"><Icon name="grid" size={11} /> {b.title}</span></span>
+            )) : own && !asking ? (
               <span className="ask-empty"><b>Board off:</b> answers come from the model's own
                 knowledge — the board is not searched or sent. Switch it back on in the bar below.</span>
             ) : explaining ? (
@@ -687,6 +800,8 @@ export function AskPanel() {
                       formulas goes as a picture of the page. Answers say which page they come from.</>
                   : branch.status === 'preparing' ? <>You can ask as soon as it is prepared.</> : null}
               </div>
+            ) : turns.length === 0 && asking ? (
+              <div><button className="starter" onClick={() => send(STARTER)}>{STARTER}</button></div>
             ) : turns.length === 0 ? (
               <div className="ask-hello">
                 Ask anything about {present.length ? 'the cards in context' : 'this board'}. What
@@ -700,7 +815,7 @@ export function AskPanel() {
               t.role === 'user'
                 ? <div key={i} className="turn question"><AskedWith thumbs={t.images} />{t.text}</div>
                 // only the latest answer offers its next question
-                : <Answer key={i} index={i} turn={t} question={turns[i - 1]?.text ?? ''}
+                : <Answer key={i} index={i} turn={t} by={!branch && named(turns, i)} question={turns[i - 1]?.text ?? ''}
                     offer={i === turns.length - 1 && canSend ? send : undefined} />
             ))}
           </div>
@@ -723,7 +838,19 @@ export function AskPanel() {
       {/* the one way in: always at the bottom of the board. At rest a small
           "Ask me" pill; it opens to the full bar under the pointer, while you
           type, and while a conversation or an answer is going */}
-      <div className={`ask-bar nodrag nopan ${awake ? 'awake' : 'rest'} ${expanded && open ? 'expanded' : ''} ${busy ? 'busy' : ''} ${pasted.pictures.length || pasted.reading ? 'has-pictures' : ''} ${tall && awake ? 'tall' : ''}`}
+      {choosing && !branch ? (
+        <ExpertMenu large={open && expanded} onClose={(back) => { setChoosing(false); if (back) box.current?.focus() }}
+          tools={!asking ? <div className="who-tools">
+            <PickPicture add={(f) => { pasted.add(f); setChoosing(false) }} className="bar-chip icon-only" size={13} />
+            <button className={`bar-chip ${own ? 'on' : ''}`} role="menuitemcheckbox" aria-checked={!own}
+              onClick={() => ask.setOwn(!own)}><Icon name="grid" size={12} /> {own ? 'Board off' : 'Board on'}</button>
+            <button className={`bar-chip ${think ? 'on' : ''}`} role="menuitemcheckbox" aria-checked={think}
+              onClick={() => ask.setThink(!think)}><Icon name="bulb" size={12} /> Think deeper</button>
+          </div> : <div className="who-tools">
+            <PickPicture add={(f) => { pasted.add(f); setChoosing(false) }} className="bar-chip icon-only" size={13} />
+          </div>} />
+      ) : null}
+      <div ref={barEl} className={`ask-bar nodrag nopan ${awake ? 'awake' : 'rest'} ${expanded && open ? 'expanded' : ''} ${busy ? 'busy' : ''} ${pasted.pictures.length || pasted.reading ? 'has-pictures' : ''} ${tall && awake && !hearing ? 'tall' : ''} ${hearing ? 'hearing' : ''}`}
         onKeyDown={escape}
         onMouseEnter={() => { window.clearTimeout(cool.current); setHot(true) }}
         onMouseLeave={() => { cool.current = window.setTimeout(() => setHot(false), 160) }}
@@ -734,16 +861,29 @@ export function AskPanel() {
           if (docs.length) { e.preventDefault(); e.stopPropagation(); openFiles(docs) } else pasted.onDrop(e)
         }}>
         <PastedStrip pictures={pasted.pictures} reading={pasted.reading} remove={pasted.remove} />
-        <span className="bar-mark" aria-hidden><Icon name="ankh" size={15} /></span>
+        {branch ? <span className="bar-mark" aria-hidden><Icon name="ankh" size={15} /></span> : (
+          <button className="bar-pick" aria-haspopup="menu" aria-expanded={choosing} tabIndex={awake ? 0 : -1}
+            aria-label={`Who answers: ${expert?.name ?? (asking ? 'chosen for you' : 'this board')}`}
+            onClick={(e) => { e.stopPropagation(); setChoosing((v) => !v) }}>
+            <Sign of={expert} icon={asking && !expert ? 'sparkle' : undefined} /><Icon name="up" size={11} />
+          </button>
+        )}
+        {talk !== 'off' || speaking ? (
+          <span className={`bar-wave ${speaking && !hearing ? 'speaks' : 'hears'}`} aria-hidden
+            style={speaking && expert ? { '--who': expert.colour } as React.CSSProperties : undefined}><i /><i /><i /><i /><i /></span>
+        ) : null}
+        {hearing ? <span className="bar-heard" role="status"><bdi>{heard || 'Listening…'}</bdi></span> : null}
         <textarea ref={box} rows={1} value={draft} aria-label="Ask your board"
           placeholder={!awake ? (everything ? 'Ask me' : 'No cards yet')
             : branch ? (branch.status === 'ready' ? `Ask ${branch.name}…`
               : branch.status === 'preparing' ? `Preparing ${branch.name}…` : 'This file is not ready')
-            : own ? 'Ask without your board…'
+            : speaking ? 'Speaking…' : talk !== 'off' && !busy ? 'Listening…'
+            : own && !asking ? 'Ask without your board…'
             : explaining ? 'Ask for an explanation…'
+            : expert ? `Ask ${expert.name}…` : asking ? 'Ask anything…'
             : present.length ? 'Ask about these cards…'
             : everything ? 'Ask your board anything…' : 'This board has no cards yet'}
-          disabled={!branch && everything === 0 && !own}
+          disabled={!branch && everything === 0 && !own && !asking}
           onFocus={() => { setFocused(true); if (turns.length && !open) ask.setOpen(true) }}
           onBlur={() => setFocused(false)}
           onChange={(e) => setDraft(e.target.value)}
@@ -762,16 +902,19 @@ export function AskPanel() {
               <Icon name="bullets" size={12} /> Explain more
             </label>
           ) : null}
-          {!branch ? <label className={`bar-chip own-chip ${own ? 'on' : ''}`}>
+          {!branch && !asking ? <label className={`bar-chip own-chip ${own ? 'on' : ''}`}>
             <input type="checkbox" checked={own} onChange={(e) => ask.setOwn(e.target.checked)} />
             <Icon name="grid" size={12} /> {own ? 'Board off' : 'Board on'}
           </label> : null}
-          <label className={`bar-chip ${think ? 'on' : ''}`}>
+          {!asking ? <label className={`bar-chip ${think ? 'on' : ''}`}>
             <input type="checkbox" checked={think} onChange={(e) => ask.setThink(e.target.checked)} />
             <Icon name="bulb" size={12} /> Think deeper
-          </label>
-          {busy ? (
-            <button className="send stop" aria-label="Stop" onClick={() => ask.stop()}>
+          </label> : null}
+          <Mic />
+          {hearing ? (
+            <button className="send quiet" aria-label="Cancel" onClick={listenStop}><Icon name="x" size={14} /></button>
+          ) : talk !== 'off' && !busy && !speaking && !draft.trim() ? null : busy || speaking ? (
+            <button className={`send ${talk !== 'off' ? 'quiet' : 'stop'}`} aria-label="Stop" onClick={() => ask.stop()}>
               <Icon name="stop" size={13} />
             </button>
           ) : (

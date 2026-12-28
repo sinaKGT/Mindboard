@@ -11,6 +11,13 @@ const PATHS: Record<string, ReturnType<typeof P>[]> = {
   // the ankh: the chat bar, as for the experts
   ankh: [P('M8 7.3C6.2 6.1 5.5 5 5.5 3.9 5.5 2.5 6.6 1.5 8 1.5s2.5 1 2.5 2.4c0 1.1-.7 2.2-2.5 3.4Z'),
          P('M3.8 8.4h8.4'), P('M8 7.3v7.2')],
+  // the experts' signs, as their monuments (DESIGN.md 40, 99)
+  obelisk: [P('M6 12.5 6.7 4.2 8 2l1.3 2.2.7 8.3ZM4.5 14h7')],
+  pyramid: [P('M8 2.8 14 13H2ZM8 2.8 9.8 13')],
+  steps: [P('M2 13h12v-3h-2.3V7H9.6V4H6.4v3H4.3v3H2Z')],
+  pylon: [P('M3 13.5 3.8 3h8.4l.8 10.5M6.3 13.5V7.5h3.4v6M2.5 13.5h11')],
+  mic: [P('M8 2.2a2 2 0 0 1 2 2v3.2a2 2 0 0 1-4 0V4.2a2 2 0 0 1 2-2ZM3.8 7.4a4.2 4.2 0 0 0 8.4 0M8 11.6v2.2')],
+  speaker: [P('M2.8 6.4H5L8 3.9v8.2L5 9.6H2.8ZM10.2 6.1a2.8 2.8 0 0 1 0 3.8M12 4.4a5.2 5.2 0 0 1 0 7.2')],
   // the chat panel along the left edge, or back in the middle
   'dock-left': [P('M2.5 3.5h11v9h-11z'), P('M6.5 3.5v9')],
   'dock-center': [P('M2.5 3.5h11v9h-11z'), P('M5.5 6.5h5v3h-5z')],

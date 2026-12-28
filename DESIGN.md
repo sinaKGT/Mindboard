@@ -4956,3 +4956,58 @@ Not done: the comparison with the real model, along with the test still owed
 to a second window on the same board.
 
 410 tests, and 46 of the interface.
+
+## 99. The experts and the voice, in the board's chat (2026-12-28)
+
+People asked the board and passed the experts by. They were on a page of their
+own (§40), a click away from the board, gold on black, and nothing in the chat
+said they were there. The owner chose to bring them to the chat bar, in its own
+look, and approved the drawing. The Experts page stays as it is for now: the
+same experts, the same voices.
+
+- **Who answers is chosen on the bar.** The sign at its start opens a short
+  list: this board, each expert with its boards, "Choose for me" (with two or
+  more), a new one. With no experts yet, one made from the open board is
+  offered, ready. The choice is kept with the board's conversation. An expert is made,
+  changed or deleted in the same panel. "Board on" and "Think deeper" are put
+  away while an expert is chosen, as neither applies to it. Explain more, a
+  card's actions and a file's conversation stay with the chat (§64, §72, §80).
+- **The wait shows its plan** (§47), a row for each step. A step now says how
+  many cards it is reading once it has searched, before the model reads them.
+  Afterwards the steps fold to one line, with what each found.
+- **Cards on other boards** are cited as "Board: Title", and a click goes
+  there. An answer says who gave it only when more than one has answered in
+  the conversation, or the guide chose. "Choose for me" takes the guide's
+  search alone: its sentence of reasons would have held the model before the
+  answer could start.
+- **The microphone is always on the bar**, for the board too. Speak and stop,
+  or press it to say you have finished: the page then sends the listener four
+  seconds of silence at once, since it measures quiet by the sound it is sent.
+  Speaking over an answer stops it and asks the new question. Leaving
+  the board turns it off, also when the browser was still asking to allow it.
+- **Answers are read aloud** while the microphone is on, or always, or never,
+  by the speaker in the chat's head. The words being spoken are marked by the
+  browser's own highlights, so nothing in the answer is redrawn; the place is
+  found by comparing letters and digits only, as the voice is given a list's
+  dashes and numbers and the page draws them itself.
+- Teal is no longer among the colours given to new experts.
+
+Measured in the page with real speech and hearing, and a stand-in for the
+chat model: from pressing "finished" to the question sent, 0.8 seconds.
+
+An independent check found ten things. Fixed: on windows up to 1180 pixels wide
+the bar was too narrow for the sign and the microphone, so it now rises above
+the corner controls at its full width; reading aloud, turned off before the
+first word, still spoke; Esc after pressing the microphone left it on; two
+quick presses made two microphones; saving a change to one expert made it the
+one who answers; leaving the board in the middle of an answer lost the question
+and the answer, for the board's own answers too, and they are now kept as far
+as they got; Explain more could not name cards from other boards; small targets
+on a phone; and a long name wrapped the head. Left as it was: a question to an
+expert from a second window stops the first one's answer (§45), and the first
+window says only "Stopped".
+
+Not done: an expert's answer in the chat with the real model, and a person's
+own voice through a real microphone. Then what becomes of the Experts page.
+
+412 tests, and 63 of the interface.

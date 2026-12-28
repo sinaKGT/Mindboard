@@ -222,9 +222,9 @@ const apiCore = {
     return res.arrayBuffer()
   },
   /** Who can help with this question: the experts whose boards answer it best */
-  guide: (question: string) =>
+  guide: (question: string, why = true) =>
     req<{ picked: { id: string; name: string; score: number; cards: string[] }[]; why: string }>(
-      '/experts/guide', { method: 'POST', body: JSON.stringify({ question }) }),
+      '/experts/guide', { method: 'POST', body: JSON.stringify({ question, why }) }),
 }
 
 /** a monument, and whether the library is big enough for it yet */

@@ -4,7 +4,7 @@ Mindboard is a local-first mind-map canvas with a chat over your own notes:
 boards of cards and links, answered by local models (llama.cpp: Qwen3.5 chat +
 vision, Qwen3 embedding and reranker). Nothing leaves the computer.
 
-- **Why things are the way they are:** `DESIGN.md`, numbered sections §1–§98.
+- **Why things are the way they are:** `DESIGN.md`, numbered sections §1–§99.
   Read the sections for the area you touch before changing it, and add a new
   section for every change of substance (see "Writing a DESIGN.md section").
 - **How it fits together, workflow by workflow:** `docs/architecture.md`
@@ -34,6 +34,8 @@ web/src/               React + TypeScript (Vite)
   AskPanel.tsx         the chat; FileBranch.tsx, TaskSteps.tsx, Pasted.tsx beside it
   Canvas.tsx nodes.tsx actions.ts store.ts   the board (edits as ops)
   Prose.tsx Math.tsx   answer layout, citations, page links, KaTeX
+  ChatExperts.tsx      experts in the chat: the list, the form, their steps (§99); expertTurn.ts;
+                       chatVoice.ts microphone and reading aloud, spoken.ts the words marked
   Decide.tsx           the Decisions page, in its own window; decidePaths.ts its two paths,
                        decideBoard.ts saves it as cards
   experts/             Experts page

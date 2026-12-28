@@ -305,3 +305,34 @@ def test_an_expert_draft_links_across_its_boards_and_says_which(dd, library):
             llm.find_install = real
     assert got["link_to"] == compost and got["board"] == library["Garden"]["board"]
     assert got["kind"] == "supports" and got["label"] == "speeds up"
+
+
+def test_the_guide_chooses_without_the_model_when_no_reason_is_wanted(dd, library, monkeypatch):
+    """The chat's "Choose for me" (DESIGN.md 99): the search picks; the model
+    is neither held nor asked why, so it is free for the answer itself."""
+    from mindboard import app as app_mod
+
+    garden = experts.create(dd, {"name": "Gardener", "boards": [library["Garden"]["board"]]})
+    asked = []
+    real = experts.guide
+    monkeypatch.setattr(experts, "guide", lambda dd, q, model=None, *a: (asked.append(model), real(dd, q, None, *a))[1])
+    with TestClient(app_mod.create_app(dd, "t")) as c:
+        r = c.post("/api/experts/guide", headers={"X-Mindboard-Token": "t"},
+                   json={"question": "water tomatoes", "why": False})
+    assert r.status_code == 200 and r.json()["picked"][0]["id"] == garden["id"] and asked == [None]
+
+
+def test_a_step_says_how_many_cards_it_reads(dd, library):
+    e = experts.create(dd, {"name": "Gardener", "boards": [library["Garden"]["board"]]})
+
+    class Model:
+        def cancelled(self):
+            return False
+
+        def stream(self, messages, **k):
+            yield {"type": "text", "text": "Twice a week."}
+
+    plan = {"steps": [{"find": "water tomatoes", "work_out": "how often", "uses": 0}]}
+    seen = list(experts.run_plan(Model(), experts.library(dd, e), "how often?", plan))
+    running = [s for s in seen if s["status"] == "running"]
+    assert "looked_at" not in running[0] and running[1]["looked_at"] == seen[-1]["looked_at"] > 0

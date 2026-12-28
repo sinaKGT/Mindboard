@@ -26,7 +26,7 @@ const BEYOND = 'Beyond your board:'
 /** **Beyond your board:**, or a heading of it, read as the plain line (as ask.BEYOND_MARK) */
 const BEYOND_MARK = /(^[ \t]*#{1,6}[ \t]*)?(\*\*|__)?[ \t]*Beyond your board:[ \t]*(\*\*|__)?/m
 const NEXT_LINE = /(^|\n)[ \t*_>#-]*(NEXT:[\s\S]*|N(E(X(T)?)?)?)$/i
-const COLOURS = ['#f0c070', '#7fd3c4', '#e9967a', '#d8c8a8', '#b4a0e8', '#8fc8f0', '#e6d36a', '#e88fb4']
+const COLOURS = ['#f0c070', '#9fb0c8', '#e9967a', '#d8c8a8', '#b4a0e8', '#8fc8f0', '#e6d36a', '#e88fb4']
 
 /** where each card is, and its picture or PDF if it has one (DESIGN.md 48) */
 type Where = Record<string, { board: string; title: string; pic?: string; pdf?: string; file?: string }>

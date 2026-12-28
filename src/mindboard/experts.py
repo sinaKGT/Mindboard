@@ -51,7 +51,7 @@ def shapes(dd: DataDir) -> list[dict]:
                     "need": f"{boards} boards with {cards}+ cards each" if boards else "",
                     "have": min(have, boards), "of": boards})
     return out
-COLOURS = ["#f0c070", "#7fd3c4", "#e9967a", "#d8c8a8", "#b4a0e8", "#8fc8f0", "#e6d36a", "#e88fb4"]
+COLOURS = ["#f0c070", "#9fb0c8", "#e9967a", "#d8c8a8", "#b4a0e8", "#8fc8f0", "#e6d36a", "#e88fb4"]
 _lock = threading.Lock()
 
 
@@ -350,6 +350,8 @@ def run_plan(model, lib: Library, question: str, plan: dict, embedder=None,
             named = [lib.nodes[c].get("title") or "" for c in earlier["cards"][:3] if c in lib.nodes]
             query = " ".join([query, *named])
         ids = search(lib, query, embedder, reranker, budget=STEP_BUDGET).ids if query else []
+        if ids:                                   # said while it reads them (DESIGN.md 99)
+            yield {"event": "step", "i": i, "status": "running", "looked_at": len(ids)}
         def shown(c: str) -> str:
             pic = picture_of(lib.nodes[c])
             return seen_line(seen[pic]) if pic and seen and seen.get(pic) else ""

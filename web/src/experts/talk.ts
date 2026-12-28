@@ -62,6 +62,8 @@ export class Talk {
   private sink: GainNode | null = null
   private ws: WebSocket | null = null
   private state: TalkState = 'off'
+  /** you said you have finished: quiet is sent in place of the microphone */
+  private done = 0
 
   constructor(private ev: TalkEvents) {}
 
@@ -94,7 +96,7 @@ export class Talk {
     this.node = new AudioWorkletNode(ctx, 'mb-mic')
     this.node.port.onmessage = (e) => {
       this.ev.level(Math.min(1, (e.data.rms as number) * 9))
-      if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(e.data.pcm as ArrayBuffer)
+      if (this.ws?.readyState === WebSocket.OPEN && Date.now() > this.done) this.ws.send(e.data.pcm as ArrayBuffer)
     }
     this.source.connect(this.node)
     this.sink = ctx.createGain()
@@ -103,7 +105,19 @@ export class Talk {
     this.set('waiting')
   }
 
+  /** End this turn now rather than wait for the pause that would say so
+   *  (DESIGN.md 99). The server measures quiet by the sound it is sent, so
+   *  four seconds of silence at once closes the turn the usual way; the
+   *  microphone comes back when it has been written down. */
+  finish() {
+    if (this.state !== 'hearing' || this.ws?.readyState !== WebSocket.OPEN) return
+    this.done = Date.now() + 5000
+    const still = new ArrayBuffer(1024)
+    for (let i = 0; i < 125; i++) this.ws.send(still)
+  }
+
   stop() {
+    this.done = 0
     this.set('off')
     this.ws?.close(); this.ws = null
     this.source?.disconnect(); this.node?.disconnect(); this.sink?.disconnect()
@@ -127,10 +141,12 @@ export class Talk {
       case 'partial':
         if (m.text) this.ev.partial(m.text); break
       case 'turn':
+        this.done = 0
         this.ev.partial(''); this.set('waiting')
         if (m.text) this.ev.turn(m.text)
         break
       case 'nothing':
+        this.done = 0
         this.ev.partial(''); this.set('waiting'); break
       case 'error':
         this.stop(); this.ev.failed(m.message || 'Listening is not available.'); break
